@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import Script from 'next/script';
 import { useAuthStore } from '../../lib/store';
-import { getUserByTelegramId, updateUserLanguage } from '../../lib/api';
+import { authUserWithTelegram, updateUserLanguage } from '../../lib/api';
 import RegisterPage from './components/RegisterPage';
 import UserMenu from './components/UserMenu';
 import GenderOnboarding from './components/GenderOnboarding';
@@ -33,7 +33,8 @@ export default function UserPage() {
       tg.ready();
       
       if (!currentUser) {
-        getUserByTelegramId(String(u.id))
+        // Server Telegram imzosini tekshiradi va accessToken qaytaradi.
+        authUserWithTelegram(tg.initData || '')
           .then(({ data }: { data: any }) => {
             setCurrentUser(data);
             setLang(data.language === 'RU' ? 'RU' : 'UZ');
@@ -57,13 +58,18 @@ export default function UserPage() {
 
   useEffect(() => {
     if (!_hasHydrated) return;
+    // Eski versiyadan qolgan tokensiz sessiya — tozalab, qayta kirish.
+    if (currentUser && !currentUser.accessToken) {
+      clearUser();
+      return;
+    }
     if (currentUser) {
       setLang(currentUser.language === 'RU' ? 'RU' : 'UZ');
       setReady(true);
       return;
     }
     if (getTg()) onSdkLoad();
-  }, [_hasHydrated, currentUser, onSdkLoad]);
+  }, [_hasHydrated, currentUser, onSdkLoad, clearUser]);
 
   const TgScript = (
     <Script 

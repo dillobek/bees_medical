@@ -16,7 +16,16 @@ export class ClinicsService {
   async findById(id: string) {
     return this.prisma.clinic.findUnique({
       where: { id },
-      include: { region: true, doctors: true },
+      include: {
+        region: true,
+        // Faqat ochiq maydonlar — telefon, login, telegramId chiqmaydi.
+        doctors: {
+          select: {
+            id: true, firstName: true, lastName: true, photo: true, room: true,
+            specialtyId: true, experienceYears: true, price: true, avgServiceMin: true, clinicId: true,
+          },
+        },
+      },
     });
   }
 

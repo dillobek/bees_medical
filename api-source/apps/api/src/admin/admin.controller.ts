@@ -8,8 +8,9 @@ import {
   Body,
   Param,
   Query,
+  ForbiddenException,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { AdminService } from './admin.service';
 import { CreateRegionDto } from './dto/create-region.dto';
 import { UpdateRegionDto } from './dto/update-region.dto';
@@ -21,53 +22,90 @@ import { CreateDoctorDto } from './dto/create-doctor.dto';
 import { UpdateDoctorDto } from './dto/update-doctor.dto';
 import { CreateSpecialtyDto } from './dto/create-specialty.dto';
 import { UpdateSpecialtyDto } from './dto/update-specialty.dto';
+import { AdjustBeCoinDto, CreateCrmAccountDto, PlatformSettingDto, UpdateCrmAccountDto } from './dto/founder-ops.dto';
+import {
+  Actor,
+  CLINIC_MANAGER_ROLES,
+  CLINIC_STAFF_ROLES,
+  CurrentActor,
+  LoginDto,
+  PasswordResetRequestDto,
+  PasswordResetVerifyDto,
+  Public,
+  RateLimit,
+  Roles,
+  TelegramLinkDto,
+  VerifyOtpDto,
+  assertClinicAccess,
+  isFounder,
+} from '../common/security';
+
+const STAFF = ['FOUNDER', ...CLINIC_STAFF_ROLES] as const;
+const MANAGERS = ['FOUNDER', ...CLINIC_MANAGER_ROLES] as const;
 
 @ApiTags('Admin')
+@ApiBearerAuth()
 @Controller('admin')
+// Default: faqat Founder. Klinika xodimlari ruxsat etilgan joylar alohida belgilangan.
+@Roles('FOUNDER')
 export class AdminController {
   constructor(private readonly adminService: AdminService) {}
 
-  // ─── Auth ───────────────────────────────────────────
+  // ─── Auth (ochiq, lekin qattiq rate-limit) ──────────
 
+  @Public()
+  @RateLimit({ limit: 10, windowSec: 15 * 60, bucket: 'login' })
   @Post('login/founder')
   @ApiOperation({ summary: 'Founder login' })
-  loginFounder(@Body() body: { phone?: string; username?: string; password: string }) {
+  loginFounder(@Body() body: LoginDto) {
     return this.adminService.loginFounder(body.phone ?? body.username ?? '', body.password);
   }
 
+  @Public()
+  @RateLimit({ limit: 10, windowSec: 15 * 60, bucket: 'login' })
   @Post('login/owner')
   @ApiOperation({ summary: 'Clinic Owner login' })
-  loginOwner(@Body() body: { phone?: string; username?: string; password: string }) {
+  loginOwner(@Body() body: LoginDto) {
     return this.adminService.loginOwner(body.phone ?? body.username ?? '', body.password);
   }
 
+  @Public()
+  @RateLimit({ limit: 10, windowSec: 15 * 60, bucket: 'login' })
   @Post('login/crm')
   @ApiOperation({ summary: 'Clinic CRM login with Telegram OTP' })
-  loginCrm(@Body() body: { username: string; password: string }) {
-    return this.adminService.loginCrm(body.username, body.password);
+  loginCrm(@Body() body: LoginDto) {
+    return this.adminService.loginCrm(body.username ?? body.phone ?? '', body.password);
   }
 
+  @Public()
+  @RateLimit({ limit: 15, windowSec: 15 * 60, bucket: 'otp-verify' })
   @Post('login/crm/verify-otp')
   @ApiOperation({ summary: 'Verify clinic CRM Telegram OTP' })
-  verifyCrmOtp(@Body() body: { challengeId: string; code: string }) {
+  verifyCrmOtp(@Body() body: VerifyOtpDto) {
     return this.adminService.verifyCrmOtp(body.challengeId, body.code);
   }
 
+  @Public()
+  @RateLimit({ limit: 30, windowSec: 10 * 60, bucket: 'crm-link' })
   @Post('login/crm/verify-telegram-link')
   @ApiOperation({ summary: 'Continue CRM login after Telegram account is linked' })
-  verifyCrmTelegramLink(@Body() body: { linkId: string }) {
+  verifyCrmTelegramLink(@Body() body: TelegramLinkDto) {
     return this.adminService.verifyCrmTelegramLink(body.linkId);
   }
 
+  @Public()
+  @RateLimit({ limit: 5, windowSec: 15 * 60, bucket: 'password-reset' })
   @Post('password-reset/request')
   @ApiOperation({ summary: 'Request clinic password reset code' })
-  requestClinicPasswordReset(@Body() body: { username?: string; phone?: string }) {
+  requestClinicPasswordReset(@Body() body: PasswordResetRequestDto) {
     return this.adminService.requestClinicPasswordReset(body.username ?? body.phone ?? '');
   }
 
+  @Public()
+  @RateLimit({ limit: 15, windowSec: 15 * 60, bucket: 'otp-verify' })
   @Post('password-reset/verify')
   @ApiOperation({ summary: 'Reset clinic password with Telegram OTP' })
-  resetClinicPassword(@Body() body: { challengeId: string; code: string; newPassword: string }) {
+  resetClinicPassword(@Body() body: PasswordResetVerifyDto) {
     return this.adminService.resetClinicPassword(body.challengeId, body.code, body.newPassword);
   }
 
@@ -76,7 +114,8 @@ export class AdminController {
   @Get('founder/dashboard')
   @ApiOperation({ summary: 'Get founder dashboard analytics' })
   getFounderDashboard(@Query('days') days?: string) {
-    return this.adminService.getFounderDashboard(Number(days) || 7);
+    const n = Math.min(Math.max(Number(days) || 7, 1), 366);
+    return this.adminService.getFounderDashboard(n);
   }
 
   @Get('platform-settings')
@@ -87,7 +126,7 @@ export class AdminController {
 
   @Put('platform-settings/:key')
   @ApiOperation({ summary: 'Create or update a platform setting' })
-  updatePlatformSetting(@Param('key') key: string, @Body() body: { value: number; description?: string }) {
+  updatePlatformSetting(@Param('key') key: string, @Body() body: PlatformSettingDto) {
     return this.adminService.updatePlatformSetting(key, Number(body.value), body.description);
   }
 
@@ -100,17 +139,16 @@ export class AdminController {
   @Get('founder/patients/search')
   @ApiOperation({ summary: 'Search patients for founder operations' })
   searchFounderPatients(@Query('q') query?: string) {
-    return this.adminService.searchFounderPatients(query ?? '');
+    return this.adminService.searchFounderPatients(String(query ?? '').slice(0, 100));
   }
 
+  @RateLimit({ limit: 30, windowSec: 60 * 60, bucket: 'becoin-adjust' })
   @Post('founder/becoin/adjust')
   @ApiOperation({ summary: 'Issue a manual BeCoin credit' })
-  adjustBeCoin(@Body() body: { userId: string; amount: number; description: string }) {
+  adjustBeCoin(@Body() body: AdjustBeCoinDto) {
     return this.adminService.adjustBeCoin(body.userId, Number(body.amount), body.description);
   }
 
-  // Compatibility API used by the new Founder panel. A CRM account is backed
-  // by the existing ClinicOwner record, so no database migration is required.
   @Get('founder/crm-accounts')
   @ApiOperation({ summary: 'List CRM accounts (Founder)' })
   findAllCrmAccounts(@Query('clinicId') clinicId?: string) {
@@ -119,13 +157,13 @@ export class AdminController {
 
   @Post('founder/crm-accounts')
   @ApiOperation({ summary: 'Create CRM account (Founder)' })
-  createCrmAccount(@Body() body: { clinicId: string; username: string; password: string; firstName?: string; lastName?: string; phone?: string; role?: string; permissions?: string[]; isActive?: boolean }) {
+  createCrmAccount(@Body() body: CreateCrmAccountDto) {
     return this.adminService.createCrmAccount(body);
   }
 
   @Patch('founder/crm-accounts/:id')
   @ApiOperation({ summary: 'Update CRM account (Founder)' })
-  updateCrmAccount(@Param('id') id: string, @Body() body: { clinicId?: string; username?: string; password?: string; firstName?: string; lastName?: string; phone?: string; role?: string; permissions?: string[]; isActive?: boolean }) {
+  updateCrmAccount(@Param('id') id: string, @Body() body: UpdateCrmAccountDto) {
     return this.adminService.updateCrmAccount(id, body);
   }
 
@@ -143,12 +181,14 @@ export class AdminController {
     return this.adminService.createRegion(dto);
   }
 
+  @Roles(...STAFF)
   @Get('regions')
   @ApiOperation({ summary: 'List all regions' })
   findAllRegions() {
     return this.adminService.findAllRegions();
   }
 
+  @Roles(...STAFF)
   @Get('regions/:id')
   @ApiOperation({ summary: 'Get region by ID' })
   findRegionById(@Param('id') id: string) {
@@ -176,7 +216,7 @@ export class AdminController {
   }
 
   @Get('clinics')
-  @ApiOperation({ summary: 'List all clinics' })
+  @ApiOperation({ summary: 'List all clinics (Founder)' })
   findAllClinics() {
     return this.adminService.findAllClinics();
   }
@@ -187,9 +227,11 @@ export class AdminController {
     return this.adminService.findClinicsByRegion(regionId);
   }
 
+  @Roles(...STAFF)
   @Get('clinics/:id')
   @ApiOperation({ summary: 'Get clinic by ID' })
-  findClinicById(@Param('id') id: string) {
+  findClinicById(@Param('id') id: string, @CurrentActor() actor: Actor) {
+    assertClinicAccess(actor, id);
     return this.adminService.findClinicById(id);
   }
 
@@ -205,7 +247,7 @@ export class AdminController {
     return this.adminService.deleteClinic(id);
   }
 
-  // ─── Owners ─────────────────────────────────────────
+  // ─── Owners (Founder) ───────────────────────────────
 
   @Post('owners')
   @ApiOperation({ summary: 'Create clinic owner (Founder)' })
@@ -237,7 +279,7 @@ export class AdminController {
     return this.adminService.deleteOwner(id);
   }
 
-  // ─── Specialties (Founder) ──────────────────────────
+  // ─── Specialties ────────────────────────────────────
 
   @Post('specialties')
   @ApiOperation({ summary: 'Create specialty (Founder)' })
@@ -245,12 +287,14 @@ export class AdminController {
     return this.adminService.createSpecialty(dto);
   }
 
+  @Roles(...STAFF)
   @Get('specialties')
   @ApiOperation({ summary: 'List all specialties' })
   findAllSpecialties() {
     return this.adminService.findAllSpecialties();
   }
 
+  @Roles(...STAFF)
   @Get('specialties/:id')
   @ApiOperation({ summary: 'Get specialty by ID' })
   findSpecialtyById(@Param('id') id: string) {
@@ -269,49 +313,68 @@ export class AdminController {
     return this.adminService.deleteSpecialty(id);
   }
 
-  // ─── Doctors (Clinic Owner manages) ─────────────────
+  // ─── Doctors (Founder yoki o‘z klinikasi menejeri) ──
 
+  @Roles(...MANAGERS)
   @Post('doctors')
   @ApiOperation({ summary: 'Create doctor (Owner/Founder)' })
-  createDoctor(@Body() dto: CreateDoctorDto) {
+  createDoctor(@Body() dto: CreateDoctorDto, @CurrentActor() actor: Actor) {
+    assertClinicAccess(actor, dto.clinicId);
     return this.adminService.createDoctor(dto);
   }
 
+  @Roles(...STAFF)
   @Get('doctors/by-clinic/:clinicId')
   @ApiOperation({ summary: 'List doctors by clinic' })
-  findDoctorsByClinic(@Param('clinicId') clinicId: string) {
+  findDoctorsByClinic(@Param('clinicId') clinicId: string, @CurrentActor() actor: Actor) {
+    assertClinicAccess(actor, clinicId);
     return this.adminService.findDoctorsByClinic(clinicId);
   }
 
   @Get('doctors')
-  @ApiOperation({ summary: 'List all doctors' })
+  @ApiOperation({ summary: 'List all doctors (Founder)' })
   findAllDoctors() {
     return this.adminService.findAllDoctors();
   }
 
+  @Roles(...STAFF)
   @Get('doctors/:id')
   @ApiOperation({ summary: 'Get doctor by ID' })
-  findDoctorById(@Param('id') id: string) {
-    return this.adminService.findDoctorById(id);
+  async findDoctorById(@Param('id') id: string, @CurrentActor() actor: Actor) {
+    const doctor = await this.adminService.findDoctorById(id);
+    assertClinicAccess(actor, doctor.clinicId);
+    return doctor;
   }
 
+  @Roles(...MANAGERS)
   @Put('doctors/:id')
   @ApiOperation({ summary: 'Update doctor' })
-  updateDoctor(@Param('id') id: string, @Body() dto: UpdateDoctorDto) {
+  async updateDoctor(@Param('id') id: string, @Body() dto: UpdateDoctorDto, @CurrentActor() actor: Actor) {
+    const doctor = await this.adminService.findDoctorById(id);
+    assertClinicAccess(actor, doctor.clinicId);
+    // Klinika menejeri shifokorni boshqa klinikaga ko‘chira olmaydi.
+    if (!isFounder(actor) && (dto as any).clinicId && (dto as any).clinicId !== doctor.clinicId) {
+      throw new ForbiddenException('Shifokorni boshqa klinikaga o‘tkazish mumkin emas');
+    }
     return this.adminService.updateDoctor(id, dto);
   }
 
+  @Roles(...MANAGERS)
   @Delete('doctors/:id')
   @ApiOperation({ summary: 'Delete doctor' })
-  deleteDoctor(@Param('id') id: string) {
+  async deleteDoctor(@Param('id') id: string, @CurrentActor() actor: Actor) {
+    const doctor = await this.adminService.findDoctorById(id);
+    assertClinicAccess(actor, doctor.clinicId);
     return this.adminService.deleteDoctor(id);
   }
 
   // ─── Clinic Stats (Owner Dashboard) ─────────────────
 
+  @Roles(...STAFF)
   @Get('clinic-stats/:clinicId')
   @ApiOperation({ summary: 'Get clinic stats for owner dashboard' })
-  getClinicStats(@Param('clinicId') clinicId: string) {
+  getClinicStats(@Param('clinicId') clinicId: string, @CurrentActor() actor: Actor) {
+    assertClinicAccess(actor, clinicId);
     return this.adminService.getClinicStats(clinicId);
   }
 
@@ -323,11 +386,13 @@ export class AdminController {
     return this.adminService.findAllUsers();
   }
 
-  // ─── Clinic Patients (Owner) ────────────────────────
+  // ─── Clinic Patients ───────────────────────────────
 
+  @Roles(...STAFF)
   @Get('clinic-patients/:clinicId')
   @ApiOperation({ summary: 'Get clinic patients with appointments & diagnoses' })
-  getClinicPatients(@Param('clinicId') clinicId: string) {
+  getClinicPatients(@Param('clinicId') clinicId: string, @CurrentActor() actor: Actor) {
+    assertClinicAccess(actor, clinicId);
     return this.adminService.getClinicPatients(clinicId);
   }
 }

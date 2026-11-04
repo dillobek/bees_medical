@@ -10,31 +10,40 @@ import { CreateManualAppointmentDto } from './dto/create-manual-appointment.dto'
 import { CreateTimeoffDto } from './dto/create-timeoff.dto';
 import { UpdateAppointmentStatusDto } from './dto/update-appointment-status.dto';
 import * as bcrypt from 'bcrypt';
+import { UnauthorizedException } from '@nestjs/common';
+import { TokenService } from '../common/security/token.service';
+import { LoginAttemptsService } from '../common/security/login-attempts.service';
 
 @Injectable()
 export class DoctorPanelService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly otp: LoginOtpService,
+    private readonly tokens: TokenService,
+    private readonly attempts: LoginAttemptsService,
   ) {}
 
   // ─── Auth ───────────────────────────────────────────
 
   async login(identifier: string, password: string) {
+    const login = (identifier || '').trim();
+    if (!login) throw new UnauthorizedException('Login yoki parol xato');
+    await this.attempts.assertNotLocked('doctor', login);
     const matches = await this.prisma.$queryRawUnsafe<Array<{ id: string }>>(
       'SELECT id FROM doctors WHERE phone = $1 OR LOWER(COALESCE(username, \'\')) = LOWER($1) LIMIT 1',
-      identifier.trim(),
+      login,
     );
     const id = matches[0]?.id;
-    if (!id) throw new NotFoundException('Login yoki parol xato');
-
-    const doctor = await this.prisma.doctor.findUnique({
-      where: { id },
-      include: { clinic: true, specialty: true },
-    });
-    if (!doctor) throw new NotFoundException('Login yoki parol xato');
-    const valid = await bcrypt.compare(password, doctor.password);
-    if (!valid) throw new ConflictException('Login yoki parol xato');
+    const doctor = id
+      ? await this.prisma.doctor.findUnique({ where: { id }, include: { clinic: true, specialty: true } })
+      : null;
+    // Bir xil xabar va vaqt — login mavjudligini oshkor qilmaydi.
+    const valid = await this.attempts.verifyPassword(password, doctor?.password);
+    if (!doctor || !valid) {
+      await this.attempts.registerFailure('doctor', login);
+      throw new UnauthorizedException('Login yoki parol xato');
+    }
+    await this.attempts.reset('doctor', login);
 
     const telegram = await this.prisma.$queryRawUnsafe<Array<{ telegramId: string | null }>>(
       'SELECT "telegramId"::text AS "telegramId" FROM doctors WHERE id = $1 LIMIT 1',
@@ -65,6 +74,7 @@ export class DoctorPanelService {
       avgServiceMin: doctor.avgServiceMin,
       clinicId: doctor.clinicId,
       clinic: doctor.clinic,
+      ...this.tokens.issue({ sub: doctor.id, role: 'DOCTOR', clinicId: doctor.clinicId }),
     };
   }
 
@@ -104,6 +114,9 @@ export class DoctorPanelService {
   // ─── Appointments (My Patients) ─────────────────────
 
   async getMyAppointments(doctorId: string, date?: string) {
+    if (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(new Date(date).getTime()))) {
+      throw new BadRequestException('Sana YYYY-MM-DD formatida bo‘lishi kerak');
+    }
     const where: any = { doctorId };
     if (date) where.date = new Date(date);
     return this.prisma.appointment.findMany({
@@ -330,6 +343,9 @@ export class DoctorPanelService {
   // ─── Available Slots (for doctor panel) ─────────────
 
   async getAvailableSlots(doctorId: string, date: string) {
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(new Date(date).getTime())) {
+      throw new BadRequestException('Sana YYYY-MM-DD formatida bo‘lishi kerak');
+    }
     const doctor = await this.prisma.doctor.findUnique({
       where: { id: doctorId },
       include: { schedules: true },

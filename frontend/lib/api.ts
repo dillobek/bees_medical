@@ -67,6 +67,9 @@ api.interceptors.response.use(
         useAuthStore.getState().clearDoctor();
       } else if (url.includes('/admin/') || url.includes('/ai-agent/admin/')) {
         useAuthStore.getState().clearAdmin();
+      } else if (!url.includes('/login') && !url.includes('/auth/')) {
+        // Bemor tokeni eskirgan — qayta Telegram orqali kiradi.
+        useAuthStore.getState().clearUser();
       }
       return Promise.reject(error);
     }
@@ -296,6 +299,8 @@ export const createUser = (data: any) => api.post('/users/register', data);
 export const registerUser = (data: any) => api.post('/users/register', data);
 export const getUserByPhone = (phone: string) => api.get(`/users/by-phone/${phone}`);
 export const getUserByTelegramId = (telegramId: string) => api.get(`/users/by-telegram/${telegramId}`);
+/** Telegram Mini App imzolangan initData orqali kirish — server tekshiradi va token qaytaradi. */
+export const authUserWithTelegram = (initData: string) => api.post('/users/auth/telegram', { initData });
 export const updateUserLanguage = (userId: string, language: 'UZ' | 'RU') =>
   api.patch(`/users/${userId}/language`, { language });
 export const updateUserGender = (userId: string, gender: 'MALE' | 'FEMALE' | 'OTHER') => api.patch(`/users/${userId}/gender`, { gender });

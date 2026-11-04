@@ -133,13 +133,20 @@ export default function RegisterPage({ lang, onDone, onBack, tgUser }: RegisterP
     if (!gender) return toast.error(lang === "UZ" ? "Jinsni tanlang" : "Выберите пол");
     setLoading(true);
     try {
-      const payload: any = { phone, firstName, lastName, language: lang, gender };
-      if (tgUser?.id) payload.telegramId = String(tgUser.id);
+      // Telegram imzolangan initData — server telegramId ni faqat shundan oladi.
+      const initData = typeof window !== "undefined" ? (window as any).Telegram?.WebApp?.initData || "" : "";
+      if (!initData) {
+        toast.error(lang === "UZ" ? "Ilovani Telegram bot orqali oching" : "Откройте приложение через Telegram-бот");
+        setLoading(false);
+        return;
+      }
+      const payload: any = { initData, phone, firstName, lastName, language: lang, gender };
       const { data } = await registerUser(payload);
       toast.success(lang === "UZ" ? "Muvaffaqiyatli!" : "Успешно!");
       onDone(data);
-    } catch {
-      toast.error(lang === "UZ" ? "Xatolik yuz berdi" : "Произошла ошибка");
+    } catch (error: any) {
+      const message = error?.response?.data?.message;
+      toast.error(typeof message === "string" ? message : (lang === "UZ" ? "Xatolik yuz berdi" : "Произошла ошибка"));
     }
     setLoading(false);
   };

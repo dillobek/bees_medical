@@ -1,45 +1,47 @@
-import {
-  IsString,
-  IsNotEmpty,
-  IsOptional,
-  IsInt,
-  Min,
-} from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsInt, Min, MaxLength, MinLength } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateDoctorDto {
   @ApiProperty({ example: 'Alisher' })
   @IsString()
+  @MaxLength(255)
   @IsNotEmpty()
   firstName: string;
 
   @ApiProperty({ example: 'Karimov' })
   @IsString()
+  @MaxLength(255)
   @IsNotEmpty()
   lastName: string;
 
   @ApiProperty({ example: '+998901234567' })
   @IsString()
+  @MaxLength(255)
   @IsNotEmpty()
   phone: string;
 
   @ApiProperty({ example: 'password123' })
   @IsString()
+  @MinLength(8)
+  @MaxLength(128)
   @IsNotEmpty()
   password: string;
 
   @ApiPropertyOptional()
   @IsString()
+  @MaxLength(2048)
   @IsOptional()
   photo?: string;
 
   @ApiPropertyOptional({ example: '101', description: 'Room number' })
   @IsString()
+  @MaxLength(255)
   @IsOptional()
   room?: string;
 
   @ApiProperty({ description: 'Specialty ID' })
   @IsString()
+  @MaxLength(255)
   @IsNotEmpty()
   specialtyId: string;
 
@@ -63,6 +65,7 @@ export class CreateDoctorDto {
 
   @ApiProperty({ description: 'Clinic ID' })
   @IsString()
+  @MaxLength(255)
   @IsNotEmpty()
   clinicId: string;
 }

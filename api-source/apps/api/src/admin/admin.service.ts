@@ -1,7 +1,9 @@
-import { Injectable, ConflictException, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, ConflictException, NotFoundException, BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { PrismaService } from '../common/prisma.service';
 import { LoginOtpService } from '../common/login-otp.service';
 import { RedisService } from '../common/redis.service';
+import { TokenService, ActorRole } from '../common/security/token.service';
+import { LoginAttemptsService } from '../common/security/login-attempts.service';
 import { CreateRegionDto } from './dto/create-region.dto';
 import { UpdateRegionDto } from './dto/update-region.dto';
 import { CreateClinicDto } from './dto/create-clinic.dto';
@@ -21,7 +23,20 @@ export class AdminService {
     private readonly prisma: PrismaService,
     private readonly otp: LoginOtpService,
     private readonly redis: RedisService,
+    private readonly tokens: TokenService,
+    private readonly attempts: LoginAttemptsService,
   ) {}
+
+  /** CRM rollari faqat ma’lum ro‘yxatdan bo‘lishi mumkin (privilege escalation himoyasi). */
+  private static readonly CRM_ROLES: ActorRole[] = ['CLINIC_ADMIN', 'DIRECTOR', 'ACCOUNTANT', 'CASHIER', 'RECEPTIONIST', 'NURSE'];
+
+  private normalizeCrmRole(role?: string | null): ActorRole {
+    const value = String(role || 'RECEPTIONIST').toUpperCase() as ActorRole;
+    if (!AdminService.CRM_ROLES.includes(value)) {
+      throw new BadRequestException('CRM roli noto‘g‘ri');
+    }
+    return value;
+  }
 
   // ─── Regions ────────────────────────────────────────
 
@@ -145,7 +160,7 @@ export class AdminService {
     if (clinic.owner) {
       throw new ConflictException('This clinic already has an owner');
     }
-    const hashedPassword = await bcrypt.hash(dto.password, 10);
+    const hashedPassword = await bcrypt.hash(dto.password, 12);
     return this.prisma.clinicOwner.create({
       data: { ...dto, password: hashedPassword },
       include: { clinic: true },
@@ -171,7 +186,7 @@ export class AdminService {
     await this.findOwnerById(id);
     const data: any = { ...dto };
     if (dto.password) {
-      data.password = await bcrypt.hash(dto.password, 10);
+      data.password = await bcrypt.hash(dto.password, 12);
     }
     return this.prisma.clinicOwner.update({
       where: { id },
@@ -226,7 +241,8 @@ export class AdminService {
   async createCrmAccount(dto: { clinicId: string; username: string; password: string; firstName?: string; lastName?: string; phone?: string; role?: string; permissions?: string[]; isActive?: boolean }) {
     const username = dto.username?.trim();
     if (!dto.clinicId || !username || !dto.password) throw new BadRequestException('Klinika, CRM login va parol talab qilinadi');
-    if (dto.password.length < 8) throw new BadRequestException('CRM paroli kamida 8 belgidan iborat bo‘lsin');
+    if (dto.password.length < 8 || dto.password.length > 128) throw new BadRequestException('CRM paroli 8–128 belgidan iborat bo‘lsin');
+    if (!/^[a-zA-Z0-9._-]{3,64}$/.test(username)) throw new BadRequestException('CRM login faqat lotin harflari, raqam va . _ - dan iborat bo‘lsin (3–64)');
     await this.findClinicById(dto.clinicId);
     const duplicate = await this.prisma.$queryRawUnsafe<Array<{ id: string }>>('SELECT id FROM clinic_crm_accounts WHERE LOWER(username) = LOWER($1) LIMIT 1', username);
     if (duplicate[0]) throw new ConflictException('Bu username allaqachon band');
@@ -235,7 +251,7 @@ export class AdminService {
       `INSERT INTO clinic_crm_accounts (id, "clinicId", username, password, "firstName", "lastName", phone, role, permissions, "isActive", "mustChangePassword", "createdAt", "updatedAt")
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, false, NOW(), NOW())`,
       id, dto.clinicId, username, await bcrypt.hash(dto.password, 12), dto.firstName?.trim() || username,
-      dto.lastName?.trim() || null, dto.phone?.trim() || null, dto.role || 'RECEPTIONIST', JSON.stringify(dto.permissions || []), dto.isActive !== false,
+      dto.lastName?.trim() || null, dto.phone?.trim() || null, this.normalizeCrmRole(dto.role), JSON.stringify(dto.permissions || []), dto.isActive !== false,
     );
     return this.getCrmAccountById(id);
   }
@@ -247,7 +263,8 @@ export class AdminService {
       const duplicate = await this.prisma.$queryRawUnsafe<Array<{ id: string }>>('SELECT id FROM clinic_crm_accounts WHERE LOWER(username) = LOWER($1) AND id <> $2 LIMIT 1', username, id);
       if (duplicate[0]) throw new ConflictException('Bu username allaqachon band');
     }
-    if (dto.password && dto.password.length < 8) throw new BadRequestException('CRM paroli kamida 8 belgidan iborat bo‘lsin');
+    if (dto.password && (dto.password.length < 8 || dto.password.length > 128)) throw new BadRequestException('CRM paroli 8–128 belgidan iborat bo‘lsin');
+    if (username && !/^[a-zA-Z0-9._-]{3,64}$/.test(username)) throw new BadRequestException('CRM login formati noto‘g‘ri');
     if (dto.clinicId) await this.findClinicById(dto.clinicId);
     const password = dto.password ? await bcrypt.hash(dto.password, 12) : null;
     await this.prisma.$executeRawUnsafe(
@@ -258,7 +275,7 @@ export class AdminService {
          "isActive" = CASE WHEN $9::boolean IS NULL THEN "isActive" ELSE $9 END, "updatedAt" = NOW()
        WHERE id = $10`,
       dto.clinicId || null, username || null, password, dto.firstName?.trim() || null, dto.lastName?.trim() || null,
-      dto.phone?.trim() || null, dto.role || null, dto.permissions === undefined ? null : JSON.stringify(dto.permissions), dto.isActive ?? null, id,
+      dto.phone?.trim() || null, dto.role ? this.normalizeCrmRole(dto.role) : null, dto.permissions === undefined ? null : JSON.stringify(dto.permissions), dto.isActive ?? null, id,
     );
     return this.getCrmAccountById(id);
   }
@@ -306,7 +323,7 @@ export class AdminService {
   async createDoctor(dto: CreateDoctorDto) {
     await this.findClinicById(dto.clinicId);
     await this.findSpecialtyById(dto.specialtyId);
-    const hashedPassword = await bcrypt.hash(dto.password, 10);
+    const hashedPassword = await bcrypt.hash(dto.password, 12);
     return this.prisma.doctor.create({
       data: { ...dto, password: hashedPassword },
       include: { clinic: true, specialty: true },
@@ -341,7 +358,7 @@ export class AdminService {
     await this.findDoctorById(id);
     const data: any = { ...dto };
     if (dto.password) {
-      data.password = await bcrypt.hash(dto.password, 10);
+      data.password = await bcrypt.hash(dto.password, 12);
     }
     return this.prisma.doctor.update({
       where: { id },
@@ -368,22 +385,43 @@ export class AdminService {
   // ─── Auth (Founder & Clinic Owner login) ────────────
 
   async loginFounder(phone: string, password: string) {
-    const admin = await this.prisma.admin.findUnique({ where: { phone } });
-    if (!admin) throw new NotFoundException('Admin not found');
-    const valid = await bcrypt.compare(password, admin.password);
-    if (!valid) throw new ConflictException('Invalid credentials');
-    return { id: admin.id, phone: admin.phone, role: admin.role };
+    const identifier = (phone || '').trim();
+    await this.attempts.assertNotLocked('founder', identifier);
+    const admin = identifier ? await this.prisma.admin.findUnique({ where: { phone: identifier } }) : null;
+    // Hisob bor-yo‘qligini oshkor qilmaslik uchun xabar va vaqt bir xil.
+    const valid = await this.attempts.verifyPassword(password, admin?.password);
+    if (!admin || !valid || admin.role !== 'FOUNDER') {
+      await this.attempts.registerFailure('founder', identifier);
+      throw new UnauthorizedException('Login yoki parol xato');
+    }
+    await this.attempts.reset('founder', identifier);
+    return {
+      id: admin.id,
+      phone: admin.phone,
+      role: admin.role,
+      ...this.tokens.issue({ sub: admin.id, role: 'FOUNDER' }),
+    };
   }
 
   async loginOwner(phone: string, password: string) {
-    const owner = await this.prisma.clinicOwner.findUnique({
-      where: { phone },
-      include: { clinic: true },
-    });
-    if (!owner) throw new NotFoundException('Owner not found');
-    const valid = await bcrypt.compare(password, owner.password);
-    if (!valid) throw new ConflictException('Invalid credentials');
-    return { id: owner.id, phone: owner.phone, clinicId: owner.clinicId, clinic: owner.clinic };
+    const identifier = (phone || '').trim();
+    await this.attempts.assertNotLocked('owner', identifier);
+    const owner = identifier
+      ? await this.prisma.clinicOwner.findUnique({ where: { phone: identifier }, include: { clinic: true } })
+      : null;
+    const valid = await this.attempts.verifyPassword(password, owner?.password);
+    if (!owner || !valid) {
+      await this.attempts.registerFailure('owner', identifier);
+      throw new UnauthorizedException('Login yoki parol xato');
+    }
+    await this.attempts.reset('owner', identifier);
+    return {
+      id: owner.id,
+      phone: owner.phone,
+      clinicId: owner.clinicId,
+      clinic: owner.clinic,
+      ...this.tokens.issue({ sub: owner.id, role: 'CLINIC_OWNER', clinicId: owner.clinicId }),
+    };
   }
 
   private async findCrmAccount(username: string) {
@@ -418,10 +456,16 @@ export class AdminService {
   }
 
   async loginCrm(username: string, password: string) {
-    const account = await this.findCrmAccount(username);
-    if (!account || !account.isActive || !(await bcrypt.compare(password, account.password))) {
-      throw new ConflictException('Login yoki parol xato');
+    const identifier = (username || '').trim();
+    if (!identifier) throw new UnauthorizedException('Login yoki parol xato');
+    await this.attempts.assertNotLocked('crm', identifier);
+    const account = await this.findCrmAccount(identifier);
+    const valid = await this.attempts.verifyPassword(password, account?.password);
+    if (!account || !account.isActive || !valid) {
+      await this.attempts.registerFailure('crm', identifier);
+      throw new UnauthorizedException('Login yoki parol xato');
     }
+    await this.attempts.reset('crm', identifier);
     if (!account.telegramId) {
       const linkId = randomUUID();
       await this.redis.set(`bees:crm-link:${linkId}`, JSON.stringify({ accountId: account.id }), 10 * 60);
@@ -464,7 +508,11 @@ export class AdminService {
     );
     if (!rows[0]) throw new NotFoundException('CRM profili topilmadi');
     await this.prisma.$executeRawUnsafe('UPDATE clinic_crm_accounts SET "lastLoginAt" = NOW(), "updatedAt" = NOW() WHERE id = $1', challenge.actorId);
-    return this.crmResponse(rows[0]);
+    const response = this.crmResponse(rows[0]);
+    const role = AdminService.CRM_ROLES.includes(String(response.role).toUpperCase() as ActorRole)
+      ? (String(response.role).toUpperCase() as ActorRole)
+      : 'RECEPTIONIST';
+    return { ...response, ...this.tokens.issue({ sub: response.id, role, clinicId: response.clinicId }) };
   }
 
   async requestClinicPasswordReset(identifier: string) {

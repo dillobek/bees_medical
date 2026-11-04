@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/prisma.service';
 
@@ -74,6 +74,9 @@ export class DoctorsService {
   }
 
   async getAvailableSlots(doctorId: string, date: string) {
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(new Date(date).getTime())) {
+      throw new BadRequestException('Sana YYYY-MM-DD formatida bo‘lishi kerak');
+    }
     const doctor = await this.prisma.doctor.findUnique({
       where: { id: doctorId },
       include: { schedules: true },

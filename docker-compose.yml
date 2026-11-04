@@ -33,14 +33,19 @@ services:
       dockerfile: apps/api/Dockerfile.deploy
     restart: unless-stopped
     environment:
+      NODE_ENV: production
       DATABASE_URL: postgresql://bees:${DB_PASSWORD}@db:5432/mydent?schema=public
       REDIS_HOST: redis
       REDIS_PORT: 6379
       PORT: 4000
-      CORS_ORIGIN: https://web.bees.uz
+      CORS_ORIGIN: https://web.bees.uz,https://bees.uz,https://my.bees.uz,https://admin.bees.uz,https://sir.bees.uz
       BOT_TOKEN: ${BOT_TOKEN:-}
       TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-BeesUz_bot}
       WEB_APP_URL: https://web.bees.uz
+      # JWT kalit — /opt/bees/.env ichida bo'lishi shart (kamida 32 belgi).
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET /opt/bees/.env ichida o'rnatilmagan}
+      # Nginx -> (Next) -> API: X-Forwarded-For dagi oxirgi ishonchli IP olinadi.
+      TRUST_PROXY: 1
     ports:
       - "127.0.0.1:4600:4000"
     depends_on:

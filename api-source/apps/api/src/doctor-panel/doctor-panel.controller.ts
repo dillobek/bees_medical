@@ -7,41 +7,71 @@ import {
   Body,
   Param,
   Query,
+  BadRequestException,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import {
+  Actor,
+  CurrentActor,
+  LoginDto,
+  PasswordResetRequestDto,
+  PasswordResetVerifyDto,
+  Public,
+  RateLimit,
+  Roles,
+  VerifyOtpDto,
+  assertSelfDoctor,
+} from '../common/security';
+import { DoctorScheduleDto, DoctorSettingsDto } from './dto/doctor-settings.dto';
 import { DoctorPanelService } from './doctor-panel.service';
 import { CreateManualAppointmentDto } from './dto/create-manual-appointment.dto';
 import { CreateTimeoffDto } from './dto/create-timeoff.dto';
 import { UpdateAppointmentStatusDto } from './dto/update-appointment-status.dto';
 
+function parseDay(value: string): number {
+  const day = Number(value);
+  if (!Number.isInteger(day) || day < 0 || day > 6) throw new BadRequestException('Hafta kuni 0–6 oralig‘ida bo‘lishi kerak');
+  return day;
+}
+
 @ApiTags('Doctor Panel')
+@ApiBearerAuth()
 @Controller('doctor-panel')
+@Roles('DOCTOR', 'FOUNDER')
 export class DoctorPanelController {
   constructor(private readonly doctorPanelService: DoctorPanelService) {}
 
   // ─── Auth ───────────────────────────────────────────
 
+  @Public()
+  @RateLimit({ limit: 10, windowSec: 15 * 60, bucket: 'login' })
   @Post('login')
   @ApiOperation({ summary: 'Doctor login' })
-  login(@Body() body: { username?: string; phone?: string; password: string }) {
+  login(@Body() body: LoginDto) {
     return this.doctorPanelService.login(body.username ?? body.phone ?? '', body.password);
   }
 
+  @Public()
+  @RateLimit({ limit: 15, windowSec: 15 * 60, bucket: 'otp-verify' })
   @Post('login/verify-otp')
   @ApiOperation({ summary: 'Verify doctor Telegram login code' })
-  verifyLoginOtp(@Body() body: { challengeId: string; code: string }) {
+  verifyLoginOtp(@Body() body: VerifyOtpDto) {
     return this.doctorPanelService.verifyLoginOtp(body.challengeId, body.code);
   }
 
+  @Public()
+  @RateLimit({ limit: 5, windowSec: 15 * 60, bucket: 'password-reset' })
   @Post('password-reset/request')
   @ApiOperation({ summary: 'Request a doctor password reset code' })
-  requestPasswordReset(@Body() body: { username?: string; phone?: string }) {
+  requestPasswordReset(@Body() body: PasswordResetRequestDto) {
     return this.doctorPanelService.requestPasswordReset(body.username ?? body.phone ?? '');
   }
 
+  @Public()
+  @RateLimit({ limit: 15, windowSec: 15 * 60, bucket: 'otp-verify' })
   @Post('password-reset/verify')
   @ApiOperation({ summary: 'Reset a doctor password with Telegram OTP' })
-  resetPassword(@Body() body: { challengeId: string; code: string; newPassword: string }) {
+  resetPassword(@Body() body: PasswordResetVerifyDto) {
     return this.doctorPanelService.resetPassword(body.challengeId, body.code, body.newPassword);
   }
 
@@ -51,8 +81,10 @@ export class DoctorPanelController {
   @ApiOperation({ summary: 'Get doctor appointments' })
   getMyAppointments(
     @Param('doctorId') doctorId: string,
+    @CurrentActor() actor: Actor,
     @Query('date') date?: string,
   ) {
+    assertSelfDoctor(actor, doctorId);
     return this.doctorPanelService.getMyAppointments(doctorId, date);
   }
 
@@ -60,9 +92,11 @@ export class DoctorPanelController {
   @ApiOperation({ summary: 'Update appointment status (accept/complete/cancel)' })
   updateAppointmentStatus(
     @Param('doctorId') doctorId: string,
+    @CurrentActor() actor: Actor,
     @Param('appointmentId') appointmentId: string,
     @Body() dto: UpdateAppointmentStatusDto,
   ) {
+    assertSelfDoctor(actor, doctorId);
     return this.doctorPanelService.updateAppointmentStatus(
       doctorId,
       appointmentId,
@@ -74,8 +108,10 @@ export class DoctorPanelController {
   @ApiOperation({ summary: 'Cancel appointment' })
   cancelAppointment(
     @Param('doctorId') doctorId: string,
+    @CurrentActor() actor: Actor,
     @Param('appointmentId') appointmentId: string,
   ) {
+    assertSelfDoctor(actor, doctorId);
     return this.doctorPanelService.cancelAppointment(doctorId, appointmentId);
   }
 
@@ -85,8 +121,10 @@ export class DoctorPanelController {
   @ApiOperation({ summary: 'Add patient manually' })
   createManualAppointment(
     @Param('doctorId') doctorId: string,
+    @CurrentActor() actor: Actor,
     @Body() dto: CreateManualAppointmentDto,
   ) {
+    assertSelfDoctor(actor, doctorId);
     return this.doctorPanelService.createManualAppointment(doctorId, dto);
   }
 
@@ -94,7 +132,8 @@ export class DoctorPanelController {
 
   @Get(':doctorId/schedule')
   @ApiOperation({ summary: 'Get doctor schedule' })
-  getSchedule(@Param('doctorId') doctorId: string) {
+  getSchedule(@Param('doctorId') doctorId: string, @CurrentActor() actor: Actor) {
+    assertSelfDoctor(actor, doctorId);
     return this.doctorPanelService.getSchedule(doctorId);
   }
 
@@ -102,12 +141,14 @@ export class DoctorPanelController {
   @ApiOperation({ summary: 'Set schedule for a day' })
   upsertSchedule(
     @Param('doctorId') doctorId: string,
+    @CurrentActor() actor: Actor,
     @Param('dayOfWeek') dayOfWeek: string,
-    @Body() body: { startTime: string; endTime: string },
+    @Body() body: DoctorScheduleDto,
   ) {
+    assertSelfDoctor(actor, doctorId);
     return this.doctorPanelService.upsertSchedule(
       doctorId,
-      parseInt(dayOfWeek),
+      parseDay(dayOfWeek),
       body.startTime,
       body.endTime,
     );
@@ -117,11 +158,13 @@ export class DoctorPanelController {
   @ApiOperation({ summary: 'Remove schedule for a day' })
   deleteScheduleDay(
     @Param('doctorId') doctorId: string,
+    @CurrentActor() actor: Actor,
     @Param('dayOfWeek') dayOfWeek: string,
   ) {
+    assertSelfDoctor(actor, doctorId);
     return this.doctorPanelService.deleteScheduleDay(
       doctorId,
-      parseInt(dayOfWeek),
+      parseDay(dayOfWeek),
     );
   }
 
@@ -129,7 +172,8 @@ export class DoctorPanelController {
 
   @Get(':doctorId/timeoffs')
   @ApiOperation({ summary: 'Get doctor time offs' })
-  getTimeOffs(@Param('doctorId') doctorId: string) {
+  getTimeOffs(@Param('doctorId') doctorId: string, @CurrentActor() actor: Actor) {
+    assertSelfDoctor(actor, doctorId);
     return this.doctorPanelService.getTimeOffs(doctorId);
   }
 
@@ -137,8 +181,10 @@ export class DoctorPanelController {
   @ApiOperation({ summary: 'Create time off' })
   createTimeOff(
     @Param('doctorId') doctorId: string,
+    @CurrentActor() actor: Actor,
     @Body() dto: CreateTimeoffDto,
   ) {
+    assertSelfDoctor(actor, doctorId);
     return this.doctorPanelService.createTimeOff(doctorId, dto);
   }
 
@@ -146,8 +192,10 @@ export class DoctorPanelController {
   @ApiOperation({ summary: 'Delete time off' })
   deleteTimeOff(
     @Param('doctorId') doctorId: string,
+    @CurrentActor() actor: Actor,
     @Param('timeOffId') timeOffId: string,
   ) {
+    assertSelfDoctor(actor, doctorId);
     return this.doctorPanelService.deleteTimeOff(doctorId, timeOffId);
   }
 
@@ -155,7 +203,8 @@ export class DoctorPanelController {
 
   @Get(':doctorId/settings')
   @ApiOperation({ summary: 'Get doctor settings (price, avgServiceMin)' })
-  getSettings(@Param('doctorId') doctorId: string) {
+  getSettings(@Param('doctorId') doctorId: string, @CurrentActor() actor: Actor) {
+    assertSelfDoctor(actor, doctorId);
     return this.doctorPanelService.getSettings(doctorId);
   }
 
@@ -163,8 +212,10 @@ export class DoctorPanelController {
   @ApiOperation({ summary: 'Update doctor settings' })
   updateSettings(
     @Param('doctorId') doctorId: string,
-    @Body() body: { price?: number; avgServiceMin?: number },
+    @CurrentActor() actor: Actor,
+    @Body() body: DoctorSettingsDto,
   ) {
+    assertSelfDoctor(actor, doctorId);
     return this.doctorPanelService.updateSettings(doctorId, body);
   }
 
@@ -174,8 +225,10 @@ export class DoctorPanelController {
   @ApiOperation({ summary: 'Get available slots for a date' })
   getAvailableSlots(
     @Param('doctorId') doctorId: string,
+    @CurrentActor() actor: Actor,
     @Query('date') date: string,
   ) {
+    assertSelfDoctor(actor, doctorId);
     return this.doctorPanelService.getAvailableSlots(doctorId, date);
   }
 }

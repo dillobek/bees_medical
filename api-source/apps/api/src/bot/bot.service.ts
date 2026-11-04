@@ -194,6 +194,17 @@ export class BotService implements OnModuleInit {
       const s = this.s(chatId);
       if (s.step !== 'phone') return;
 
+      // Faqat o‘z raqamini ulashishga ruxsat: boshqa odamning kontaktini yuborib
+      // uning hisobini egallab olishning oldini olish.
+      if (!ctx.message.contact.user_id || ctx.message.contact.user_id !== ctx.from?.id) {
+        await ctx.reply(
+          s.lang === 'RU'
+            ? '❗ Пожалуйста, отправьте СВОЙ номер кнопкой «Поделиться контактом».'
+            : '❗ Iltimos, “Kontaktni ulashish” tugmasi orqali O‘ZINGIZNING raqamingizni yuboring.',
+        );
+        return;
+      }
+
       let phone = ctx.message.contact.phone_number;
       if (!phone.startsWith('+')) phone = '+' + phone;
       s.phone = phone;

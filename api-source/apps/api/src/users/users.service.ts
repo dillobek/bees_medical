@@ -1,18 +1,65 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../common/prisma.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { Gender } from '@prisma/client';
+import { TokenService } from '../common/security/token.service';
+import { verifyTelegramInitData } from '../common/security/telegram-init-data';
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly tokens: TokenService,
+  ) {}
+
+  private withToken(user: any) {
+    const telegramId = user.telegramId != null ? user.telegramId.toString() : null;
+    return {
+      ...user,
+      telegramId,
+      ...this.tokens.issue({ sub: user.id, role: 'USER', tg: telegramId }),
+    };
+  }
+
+  /**
+   * Telegram Mini App orqali kirish. initData imzosi BOT_TOKEN bilan tekshiriladi,
+   * shuning uchun boshqa odamning telegramId sini yuborib bo‘lmaydi.
+   */
+  async authByTelegram(initData: string) {
+    const { user: tgUser } = verifyTelegramInitData(initData);
+    const user = await this.prisma.user.findUnique({ where: { telegramId: BigInt(tgUser.id) } });
+    if (!user) throw new NotFoundException('Foydalanuvchi ro‘yxatdan o‘tmagan');
+    return this.withToken(user);
+  }
 
   async createOrUpdate(dto: CreateUserDto) {
-    return this.prisma.user.upsert({
-      where: { phone: dto.phone },
-      create: dto,
-      update: dto,
-    });
+    const { user: tgUser } = verifyTelegramInitData(dto.initData);
+    const telegramId = BigInt(tgUser.id);
+    const data = {
+      phone: dto.phone,
+      firstName: dto.firstName?.trim() || tgUser.first_name || null,
+      lastName: dto.lastName?.trim() || tgUser.last_name || null,
+      language: dto.language,
+      regionId: dto.regionId,
+      ...(dto.gender ? { gender: dto.gender } : {}),
+    };
+
+    const [byTelegram, byPhone] = await Promise.all([
+      this.prisma.user.findUnique({ where: { telegramId } }),
+      this.prisma.user.findUnique({ where: { phone: dto.phone } }),
+    ]);
+
+    // Telefon raqami boshqa hisobga tegishli bo‘lsa — uni egallab olishga yo‘l qo‘ymaymiz.
+    if (byPhone && byPhone.id !== byTelegram?.id) {
+      throw new ConflictException(
+        'Bu telefon raqam boshqa hisobga bog‘langan. Telegram botda /start bosib, raqamingizni “Kontakt ulashish” orqali yuboring',
+      );
+    }
+
+    const user = byTelegram
+      ? await this.prisma.user.update({ where: { id: byTelegram.id }, data: data as any })
+      : await this.prisma.user.create({ data: { ...(data as any), telegramId } });
+    return this.withToken(user);
   }
 
   async findByPhone(phone: string) {
@@ -22,6 +69,7 @@ export class UsersService {
   }
 
   async findByTelegramId(telegramId: string) {
+    if (!/^\d{1,20}$/.test(telegramId)) throw new NotFoundException('User not found');
     const user = await this.prisma.user.findUnique({
       where: { telegramId: BigInt(telegramId) },
     });
@@ -47,7 +95,12 @@ export class UsersService {
     return this.prisma.appointment.findMany({
       where: { userId },
       include: {
-        doctor: { include: { clinic: true } },
+        doctor: {
+          select: {
+            id: true, firstName: true, lastName: true, photo: true, room: true, price: true,
+            specialtyId: true, clinicId: true, clinic: true,
+          },
+        },
         diagnosis: true,
       },
       orderBy: { date: 'desc' },
@@ -58,7 +111,7 @@ export class UsersService {
     return this.prisma.diagnosis.findMany({
       where: { appointment: { userId } },
       include: {
-        doctor: true,
+        doctor: { select: { id: true, firstName: true, lastName: true, photo: true, specialtyId: true, clinicId: true } },
         appointment: true,
       },
       orderBy: { createdAt: 'desc' },
