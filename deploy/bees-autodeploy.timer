@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Bee's Medical GitHub main branch for deployments
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+Persistent=true
+Unit=bees-autodeploy.service
+
+[Install]
+WantedBy=timers.target

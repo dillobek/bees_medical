@@ -1,0 +1,21 @@
+# Local secrets and runtime state
+.env
+.env.*
+!.env.example
+
+# Dependencies and build artifacts
+node_modules/
+.next/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Logs and OS files
+*.log
+.DS_Store
+Thumbs.db
+
+# Local packages/backups
+*.tar.gz
+*.zip
+incoming/

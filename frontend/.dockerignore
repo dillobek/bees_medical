@@ -1,0 +1,6 @@
+node_modules
+.next
+.git
+admin.controller.ts
+admin.service.ts
+bees-frontend-modern.tar.gz
