@@ -4,6 +4,7 @@ set -Eeuo pipefail
 REPO_DIR="/opt/bees/repository"
 ENV_FILE="/opt/bees/.env"
 LOCK_FILE="/opt/bees/.deploy.lock"
+DEPLOY_STATE="/opt/bees/.deployed-revision"
 
 test -f "$ENV_FILE" || { echo "Missing $ENV_FILE" >&2; exit 1; }
 exec 9>"$LOCK_FILE"
@@ -14,7 +15,7 @@ git fetch --prune origin main
 target="$(git rev-parse origin/main)"
 current="$(git rev-parse HEAD)"
 
-if [[ "$target" == "$current" ]]; then
+if [[ "$target" == "$current" ]] && [[ -f "$DEPLOY_STATE" ]] && grep -qxF "$target" "$DEPLOY_STATE"; then
   echo "Already deployed: $current"
   exit 0
 fi
@@ -26,6 +27,7 @@ docker compose --env-file "$ENV_FILE" up -d --build --remove-orphans
 
 for _ in {1..18}; do
   if curl -fsS --max-time 5 http://127.0.0.1:4600/api/health >/dev/null; then
+    printf '%s\n' "$target" > "$DEPLOY_STATE"
     echo "Deployed: $target"
     exit 0
   fi
