@@ -13,6 +13,8 @@ import * as bcrypt from 'bcrypt';
 import { UnauthorizedException } from '@nestjs/common';
 import { TokenService } from '../common/security/token.service';
 import { LoginAttemptsService } from '../common/security/login-attempts.service';
+import { verifyTelegramInitData } from '../common/security/telegram-init-data';
+import { BillingService } from '../billing/billing.service';
 
 @Injectable()
 export class DoctorPanelService {
@@ -21,7 +23,50 @@ export class DoctorPanelService {
     private readonly otp: LoginOtpService,
     private readonly tokens: TokenService,
     private readonly attempts: LoginAttemptsService,
+    private readonly billing: BillingService,
   ) {}
+
+  private session(doctor: any) {
+    return {
+      id: doctor.id,
+      firstName: doctor.firstName,
+      lastName: doctor.lastName,
+      phone: doctor.phone,
+      photo: doctor.photo,
+      room: doctor.room,
+      specialtyId: doctor.specialtyId,
+      specialty: doctor.specialty,
+      price: doctor.price,
+      avgServiceMin: doctor.avgServiceMin,
+      clinicId: doctor.clinicId,
+      clinic: doctor.clinic,
+      paidChatEnabled: doctor.paidChatEnabled,
+      personalSubscriptionEnabled: doctor.personalSubscriptionEnabled,
+      personalSubscriptionApplicationStatus: doctor.personalSubscriptionApplicationStatus,
+      ...this.tokens.issue({ sub: doctor.id, role: 'DOCTOR', clinicId: doctor.clinicId }),
+    };
+  }
+
+  /** Mini App ichida: Telegram initData imzosi tekshiriladi, shifokor telegramId bo'yicha topiladi. */
+  async loginWithTelegram(initData: string) {
+    const { user: tg } = verifyTelegramInitData(initData);
+    const doctor = await this.prisma.doctor.findUnique({
+      where: { telegramId: BigInt(tg.id) },
+      include: { clinic: true, specialty: true },
+    });
+    if (!doctor || !doctor.isActive) throw new UnauthorizedException('Bu Telegram hisobi shifokor profiliga ulanmagan');
+    return this.session(doctor);
+  }
+
+  /** Bemor profilidagi "Shifokor paneliga o'tish" qatori uchun. */
+  async findActiveByTelegram(telegramId: string) {
+    if (!/^\d{1,20}$/.test(telegramId)) return { doctor: null };
+    const doctor = await this.prisma.doctor.findUnique({
+      where: { telegramId: BigInt(telegramId) },
+      select: { id: true, firstName: true, lastName: true, isActive: true, specialty: { select: { nameUz: true, nameRu: true } }, clinic: { select: { nameUz: true, nameRu: true } } },
+    });
+    return { doctor: doctor?.isActive ? doctor : null };
+  }
 
   // ─── Auth ───────────────────────────────────────────
 
@@ -153,6 +198,12 @@ export class DoctorPanelService {
       });
     }
 
+    if (dto.status === 'CANCELLED' && appointment.status !== 'CANCELLED') {
+      await this.billing.cancelAppointment(appointmentId);
+    }
+    if (dto.status === 'NO_SHOW' && appointment.status !== 'NO_SHOW') {
+      await this.prisma.$transaction((tx) => this.billing.recordNoShow(tx, appointment));
+    }
     const updateData: any = { status: dto.status };
     if (dto.finalPrice !== undefined && dto.finalPrice !== null) {
       updateData.finalPrice = dto.finalPrice;
@@ -171,12 +222,11 @@ export class DoctorPanelService {
     });
     if (!appointment) throw new NotFoundException('Appointment not found');
 
-    return this.prisma.appointment.update({
-      where: { id: appointmentId },
-      data: { status: 'CANCELLED' },
-      include: { user: true },
-    });
+    // Oldindan to'langan bo'lsa — bemorning BeCoin hamyoniga qaytariladi.
+    await this.billing.cancelAppointment(appointmentId);
+    return this.prisma.appointment.findUniqueOrThrow({ where: { id: appointmentId }, include: { user: true } });
   }
+
 
   // ─── Manual Appointment (Doctor adds patient) ───────
 
@@ -190,7 +240,7 @@ export class DoctorPanelService {
         doctorId,
         date: new Date(dto.date),
         startTime: dto.startTime,
-        status: { in: ['PENDING', 'ACCEPTED'] },
+        status: { in: ['PENDING', 'ACCEPTED', 'PAYMENT_PENDING'] },
       },
     });
     if (existing) {
@@ -272,7 +322,7 @@ export class DoctorPanelService {
     const whereCondition: any = {
       doctorId,
       date: dateObj,
-      status: { in: ['PENDING', 'ACCEPTED'] },
+      status: { in: ['PENDING', 'ACCEPTED', 'PAYMENT_PENDING'] },
     };
 
     if (dto.startTime && dto.endTime) {
@@ -369,7 +419,7 @@ export class DoctorPanelService {
       where: {
         doctorId,
         date: dateObj,
-        status: { in: ['PENDING', 'ACCEPTED'] },
+        status: { in: ['PENDING', 'ACCEPTED', 'PAYMENT_PENDING'] },
       },
     });
 

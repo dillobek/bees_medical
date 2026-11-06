@@ -1,23 +1,29 @@
 'use client';
 
 // ─────────────────────────────────────────────────────────────────────────
-// BookingFlow — navbat olish oqimi.
-//   (hudud → klinika → mutaxassislik → shifokor) → shifokor va vaqt →
-//   tasdiqlash → tayyor.
-// Shifokorlar ro'yxati/bosh sahifadan shifokor tanlab kelinsa, to'g'ridan-
-// to'g'ri "shifokor va vaqt" ekrani ochiladi.
-// API faqat doctorId, date, startTime, endTime, patientName qabul qiladi
-// (forbidNonWhitelisted) — shuning uchun boshqa maydon yuborilmaydi.
+// BookingFlow — navbat olish (soddalashtirilgan):
+//   [hudud → klinika → mutaxassislik → shifokor] → shifokor + kun + vaqt →
+//   kim uchun + to'lov → tayyor.
+// Qoidalar (API ham tekshiradi):
+//   • faqat bugun yoki ertaga;
+//   • to'lov: borganda to'lash / Click / BeCoin;
+//   • 2 marta kelinmasa "borganda to'lash" yopiladi.
 // ─────────────────────────────────────────────────────────────────────────
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Award, Building2, Check, ChevronLeft, ChevronRight, Clock, DoorOpen, MapPin, Stethoscope } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { ArrowRight, Award, Building2, Check, ChevronLeft, ChevronRight, Clock, Coins, CreditCard, MapPin, Wallet } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { createAppointment, getClinicSpecialties, getClinicsByRegion, getDoctorSlots, getDoctorsByClinicAndSpecialty, getPublicRegions } from '../../../lib/api';
+import {
+  createAppointment, createAppointmentClickPayment, getBookingPolicy, getClinicSpecialties, getClinicsByRegion,
+  getDoctorSlots, getDoctorsByClinicAndSpecialty, getMyBeCoinWallet, getPublicRegions, getUserChildrenMedical,
+} from '../../../lib/api';
+import DoctorAvatar from '../../../components/DoctorAvatar';
+import DoctorContacts from '../../../components/DoctorContacts';
 
 type Lang = 'UZ' | 'RU';
 type Step = 'region' | 'clinic' | 'specialty' | 'doctor' | 'slot' | 'confirm' | 'done';
 type Who = 'SELF' | 'CHILD' | 'OTHER';
+type Pay = 'PAY_AT_CLINIC' | 'CLICK' | 'BECOIN';
 
 interface BookingFlowProps {
   user: any;
@@ -28,20 +34,18 @@ interface BookingFlowProps {
 }
 
 const tr = (lang: Lang, uz: string, ru: string) => (lang === 'RU' ? ru : uz);
-const WEEK_UZ = ['Ya', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh'];
-const WEEK_RU = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
 const MONTHS_UZ = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+const DAYS_UZ = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba'];
 
 function getTg(): any {
   return typeof window !== 'undefined' ? (window as any).Telegram?.WebApp || null : null;
 }
 
-function tashkentNow() {
-  return new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Tashkent' }));
-}
-
-function dateKey(d: Date) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/** Toshkent vaqti (UTC+5). */
+function tashkent(offsetDays = 0) {
+  const t = new Date(Date.now() + 5 * 3600 * 1000);
+  t.setUTCDate(t.getUTCDate() + offsetDays);
+  return { key: t.toISOString().slice(0, 10), minutes: t.getUTCHours() * 60 + t.getUTCMinutes() };
 }
 
 function toMinutes(time: string) {
@@ -49,11 +53,10 @@ function toMinutes(time: string) {
   return h * 60 + m;
 }
 
-function longDate(key: string, lang: Lang) {
-  const d = new Date(`${key}T12:00:00`);
-  if (lang === 'RU') return d.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
-  const days = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba'];
-  return `${days[d.getDay()]}, ${d.getDate()}-${MONTHS_UZ[d.getMonth()]}`;
+function dayLabel(key: string, lang: Lang) {
+  const d = new Date(`${key}T12:00:00Z`);
+  if (lang === 'RU') return d.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+  return `${DAYS_UZ[d.getUTCDay()]}, ${d.getUTCDate()}-${MONTHS_UZ[d.getUTCMonth()]}`;
 }
 
 function money(n: number) {
@@ -71,24 +74,34 @@ export default function BookingFlow({ user, lang, onBack, onDone, initialSelecti
   const [specialty, setSpecialty] = useState<any>(null);
   const [doctor, setDoctor] = useState<any>(null);
   const [fromDoctor, setFromDoctor] = useState(false);
-  const [date, setDate] = useState(dateKey(tashkentNow()));
+  const [day, setDay] = useState<0 | 1>(0);
   const [slots, setSlots] = useState<{ startTime: string; endTime: string }[]>([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [slot, setSlot] = useState<{ startTime: string; endTime: string } | null>(null);
   const [who, setWho] = useState<Who>('SELF');
-  const [patientName, setPatientName] = useState('');
+  const [kids, setKids] = useState<any[]>([]);
+  const [childId, setChildId] = useState('');
+  const [otherName, setOtherName] = useState('');
+  const [policy, setPolicy] = useState<{ canPayAtClinic: boolean; remainingPayAtClinic: number; noShowLimit: number; clickEnabled?: boolean }>({ canPayAtClinic: true, remainingPayAtClinic: 2, noShowLimit: 2 });
+  const [balance, setBalance] = useState<number | null>(null);
+  const [pay, setPay] = useState<Pay>('PAY_AT_CLINIC');
   const [submitting, setSubmitting] = useState(false);
+  const [awaitingClick, setAwaitingClick] = useState(false);
 
   const nm = (item: any) => (lang === 'RU' ? item?.nameRu || item?.nameUz : item?.nameUz) || item?.name || '';
   const doctorName = doctor ? `${doctor.lastName || ''} ${doctor.firstName || ''}`.trim() : '';
-  const selfName = `${user?.firstName || ''} ${user?.lastName || ''}`.trim();
+  const date = tashkent(day).key;
+  const price = Number(doctor?.firstVisitPrice || doctor?.price || 0);
 
-  const days = useMemo(() => {
-    const start = tashkentNow();
-    return Array.from({ length: 14 }, (_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); return d; });
-  }, []);
+  useEffect(() => {
+    getBookingPolicy(user.id).then(({ data }) => {
+      setPolicy(data);
+      if (!data.canPayAtClinic) setPay('CLICK');
+    }).catch(() => undefined);
+    getMyBeCoinWallet(user.id).then(({ data }) => setBalance(Number(data?.balance ?? 0))).catch(() => setBalance(null));
+    getUserChildrenMedical(user.id).then(({ data }) => setKids(Array.isArray(data?.items) ? data.items : [])).catch(() => setKids([]));
+  }, [user.id]);
 
-  // Boshlang'ich holat: shifokor tanlab kelingan bo'lsa — darhol vaqt tanlash.
   useEffect(() => {
     if (initialSelection?.doctor) {
       setClinic(initialSelection.clinic || initialSelection.doctor.clinic || null);
@@ -100,7 +113,6 @@ export default function BookingFlow({ user, lang, onBack, onDone, initialSelecti
     }
     if (initialSelection?.clinic) {
       setClinic(initialSelection.clinic);
-      setListLoading(true);
       getClinicSpecialties(initialSelection.clinic.id).then(({ data }) => setSpecialties(data || [])).catch(() => setSpecialties([])).finally(() => setListLoading(false));
       setStep('specialty');
       return;
@@ -108,26 +120,23 @@ export default function BookingFlow({ user, lang, onBack, onDone, initialSelecti
     getPublicRegions().then(({ data }) => setRegions(data || [])).catch(() => setRegions([])).finally(() => setListLoading(false));
   }, [initialSelection]);
 
-  const loadSlots = useCallback(async (key: string) => {
+  const loadSlots = useCallback(async (offset: 0 | 1) => {
     if (!doctor?.id) return;
-    setDate(key);
+    setDay(offset);
     setSlot(null);
     setSlotsLoading(true);
     try {
+      const { key, minutes } = tashkent(offset);
       const { data } = await getDoctorSlots(doctor.id, key);
       let list = (Array.isArray(data) ? data : []).filter((s: any) => s.available !== false)
         .map((s: any) => (typeof s === 'string' ? { startTime: s.split('-')[0].trim(), endTime: s.split('-')[1]?.trim() } : { startTime: s.startTime, endTime: s.endTime }));
-      if (key === dateKey(tashkentNow())) {
-        const now = tashkentNow();
-        const earliest = now.getHours() * 60 + now.getMinutes() + 60;
-        list = list.filter((s) => toMinutes(s.startTime) >= earliest);
-      }
+      if (offset === 0) list = list.filter((s) => toMinutes(s.startTime) > minutes + 15);
       setSlots(list);
     } catch { setSlots([]); }
     finally { setSlotsLoading(false); }
   }, [doctor?.id]);
 
-  useEffect(() => { if (step === 'slot' && doctor?.id) void loadSlots(date); }, [step, doctor?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (step === 'slot' && doctor?.id) void loadSlots(day); }, [step, doctor?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pickRegion = async (region: any) => {
     setListLoading(true); setStep('clinic');
@@ -144,21 +153,40 @@ export default function BookingFlow({ user, lang, onBack, onDone, initialSelecti
     try { const { data } = await getDoctorsByClinicAndSpecialty(clinic.id, s.id); setDoctors(data || []); } catch { setDoctors([]); }
     finally { setListLoading(false); }
   };
-  const pickDoctor = (d: any) => { setDoctor(d); setSlot(null); setStep('slot'); };
+  const pickDoctor = (d: any) => { setDoctor(d); setSlot(null); setDay(0); setStep('slot'); };
+
+  const becoinShort = pay === 'BECOIN' && balance !== null && balance < price;
 
   const submit = async () => {
     if (!doctor || !slot) return;
-    const name = who === 'SELF' ? selfName : patientName.trim();
-    if (who !== 'SELF' && name.length < 3) { toast.error(tr(lang, 'Bemorning ism-familiyasini kiriting', 'Введите Ф.И.О. пациента')); return; }
+    if (who === 'CHILD' && !childId) { toast.error(tr(lang, 'Farzandni tanlang', 'Выберите ребёнка'), { id: 'bk' }); return; }
+    if (who === 'OTHER' && otherName.trim().length < 3) { toast.error(tr(lang, 'Bemorning ism-familiyasini kiriting', 'Введите Ф.И.О. пациента'), { id: 'bk' }); return; }
+    if (becoinShort) { toast.error(tr(lang, 'BeCoin balansi yetarli emas', 'Недостаточно BeCoin'), { id: 'bk' }); return; }
     setSubmitting(true);
     try {
-      await createAppointment({ doctorId: doctor.id, date, startTime: slot.startTime, endTime: slot.endTime, userId: user.id, ...(name ? { patientName: name } : {}) });
+      const patientName = who === 'SELF' ? `${user?.firstName || ''} ${user?.lastName || ''}`.trim() : who === 'OTHER' ? otherName.trim() : undefined;
+      const { data } = await createAppointment({
+        doctorId: doctor.id, date, startTime: slot.startTime, endTime: slot.endTime,
+        paymentMethod: pay, patientRelation: who,
+        ...(who === 'CHILD' ? { childId } : {}),
+        ...(patientName ? { patientName } : {}),
+      });
+      if (pay === 'CLICK') {
+        const res = await createAppointmentClickPayment({ appointmentId: data.id, userId: user.id, returnUrl: 'https://web.bees.uz/user' });
+        const url = res.data?.data?.paymentUrl;
+        if (!url) throw new Error('Click');
+        setAwaitingClick(true);
+        setStep('done');
+        const tg = getTg();
+        if (tg?.openLink) tg.openLink(url); else window.location.href = url;
+        return;
+      }
       getTg()?.HapticFeedback?.notificationOccurred?.('success');
       setStep('done');
     } catch (error: any) {
       const message = error?.response?.data?.message;
-      toast.error(Array.isArray(message) ? message[0] : message || tr(lang, "Navbat olib bo'lmadi", 'Не удалось записаться'));
-      if (error?.response?.status === 409) { setStep('slot'); void loadSlots(date); }
+      toast.error(Array.isArray(message) ? message[0] : message || tr(lang, "Navbat olib bo'lmadi", 'Не удалось записаться'), { id: 'bk' });
+      if (error?.response?.status === 409) { setStep('slot'); void loadSlots(day); }
     } finally {
       setSubmitting(false);
     }
@@ -190,14 +218,17 @@ export default function BookingFlow({ user, lang, onBack, onDone, initialSelecti
   // ── Tayyor ──
   if (step === 'done' && doctor && slot) {
     return (
-      <div className="mx-auto flex min-h-[calc(var(--tg-viewport-height,100dvh)-7rem)] max-w-md flex-col items-center justify-center gap-5 px-6 text-center">
-        <span className="grid h-28 w-28 place-items-center rounded-[56px_56px_56px_0] bg-primary-400"><Check className="h-[52px] w-[52px] stroke-[2.4] text-[#1e1e1e]" /></span>
-        <div>
-          <h2 className="text-[28px] font-bold tracking-[-0.03em]">{tr(lang, 'Navbat olindi!', 'Вы записаны!')}</h2>
-          <p className="mt-2 text-[#66665f] dark:text-slate-400">{doctorName} · {longDate(date, lang)}, {slot.startTime}</p>
-          <p className="mt-1 text-sm text-[#66665f] dark:text-slate-400">{tr(lang, "Shifokor tasdiqlagach, holat \"Navbatlar\" bo'limida yangilanadi.", 'После подтверждения врачом статус обновится в разделе «Записи».')}</p>
+      <div className="mx-auto flex min-h-[var(--tg-viewport-height,100dvh)] max-w-md flex-col justify-center gap-5 px-5 py-8">
+        <div className="flex flex-col items-center gap-4 text-center">
+          <span className="grid h-24 w-24 place-items-center rounded-[48px_48px_48px_0] bg-primary-400"><Check className="h-11 w-11 stroke-[2.4] text-[#1e1e1e]" /></span>
+          <div>
+            <h2 className="text-[28px] font-bold tracking-[-0.03em]">{awaitingClick ? tr(lang, "To'lovni yakunlang", 'Завершите оплату') : tr(lang, 'Navbat olindi!', 'Вы записаны!')}</h2>
+            <p className="mt-1.5 text-[#66665f] dark:text-slate-400">{doctorName} · {dayLabel(date, lang)}, {slot.startTime}</p>
+            {awaitingClick && <p className="mt-1 text-sm text-[#66665f] dark:text-slate-400">{tr(lang, "Click sahifasida to'lang. To'lov 20 daqiqa ichida bo'lmasa, vaqt bo'shatiladi.", 'Оплатите на странице Click. Без оплаты в течение 20 минут время освободится.')}</p>}
+          </div>
         </div>
-        <div className="w-full space-y-2.5">
+        <DoctorContacts doctor={doctor} clinic={clinic || doctor.clinic} lang={lang} />
+        <div className="space-y-2.5">
           <button type="button" onClick={() => (onDone ? onDone() : onBack())} className="h-14 w-full rounded-[18px_18px_18px_5px] bg-[#1e1e1e] font-semibold text-white dark:bg-primary-400 dark:text-[#1e1e1e]">{tr(lang, 'Navbatlarimni ko‘rish', 'Мои записи')}</button>
           <button type="button" onClick={onBack} className="h-12 w-full rounded-[16px_16px_16px_4px] bg-[#f4f4f1] font-semibold dark:bg-slate-900">{tr(lang, 'Orqaga', 'Назад')}</button>
         </div>
@@ -205,16 +236,27 @@ export default function BookingFlow({ user, lang, onBack, onDone, initialSelecti
     );
   }
 
+  const payOptions: { key: Pay; title: string; note: string; icon: any; disabled: boolean }[] = [
+    {
+      key: 'PAY_AT_CLINIC', icon: Wallet, title: tr(lang, 'Borganda to‘lash', 'Оплата на месте'),
+      note: policy.canPayAtClinic
+        ? tr(lang, `Klinikada · ${policy.remainingPayAtClinic}/${policy.noShowLimit} imkoniyat`, `В клинике · осталось ${policy.remainingPayAtClinic}/${policy.noShowLimit}`)
+        : tr(lang, '2 marta kelinmagani uchun yopilgan', 'Закрыто: 2 неявки'),
+      disabled: !policy.canPayAtClinic,
+    },
+    { key: 'CLICK', icon: CreditCard, title: 'Click', note: policy.clickEnabled === false ? tr(lang, 'Tez orada', 'Скоро') : tr(lang, 'Karta yoki Click ilovasi', 'Карта или приложение Click'), disabled: price <= 0 || policy.clickEnabled === false },
+    { key: 'BECOIN', icon: Coins, title: 'BeCoin', note: balance === null ? tr(lang, 'Hamyondan', 'С кошелька') : `${tr(lang, 'Balans', 'Баланс')}: ${money(balance)}`, disabled: price <= 0 || (balance !== null && balance < price) },
+  ];
+
   return (
     <div className="mx-auto max-w-md px-5 pb-[calc(8rem+env(safe-area-inset-bottom))] pt-4">
       <div className="flex items-center gap-3">
         <button type="button" onClick={goBack} aria-label={tr(lang, 'Orqaga', 'Назад')} className="grid h-11 w-11 shrink-0 place-items-center rounded-[14px] bg-[#f4f4f1] active:scale-95 dark:bg-slate-900"><ChevronLeft className="h-5 w-5" /></button>
         <h1 className="min-w-0 flex-1 truncate text-[24px] font-bold tracking-[-0.02em]">
-          {step === 'slot' ? tr(lang, 'Vaqtni tanlang', 'Выберите время') : step === 'confirm' ? tr(lang, 'Tasdiqlash', 'Подтверждение') : pickerTitle[step]}
+          {step === 'slot' ? tr(lang, 'Navbat olish', 'Запись') : step === 'confirm' ? tr(lang, 'Tasdiqlash', 'Подтверждение') : pickerTitle[step]}
         </h1>
       </div>
 
-      {/* ── Tanlash ro'yxatlari ── */}
       {['region', 'clinic', 'specialty', 'doctor'].includes(step) && (
         <div className="mt-5 space-y-2">
           {listLoading && [0, 1, 2, 3].map((i) => <div key={i} className="h-16 animate-pulse rounded-[18px] bg-[#f4f4f1] dark:bg-slate-900" />)}
@@ -223,7 +265,7 @@ export default function BookingFlow({ user, lang, onBack, onDone, initialSelecti
           {!listLoading && step === 'specialty' && specialties.map((s) => <PickRow key={s.id} icon={Award} title={nm(s)} onClick={() => void pickSpecialty(s)} />)}
           {!listLoading && step === 'doctor' && doctors.map((d, i) => (
             <button key={d.id} type="button" onClick={() => pickDoctor(d)} className="flex w-full items-center gap-3 rounded-[20px_20px_20px_6px] bg-[#f4f4f1] p-3 text-left active:scale-[.99] dark:bg-slate-900">
-              <Avatar doctor={d} index={i} size="h-14 w-14" />
+              <DoctorAvatar doctor={d} index={i} />
               <span className="min-w-0 flex-1">
                 <b className="block truncate font-semibold">{d.lastName} {d.firstName}</b>
                 <span className="block truncate text-[13px] text-[#66665f] dark:text-slate-400">{[d.experienceYears ? `${d.experienceYears} ${tr(lang, 'yil tajriba', 'лет опыта')}` : '', d.price ? `${money(d.price)} ${tr(lang, "so'm", 'сум')}` : ''].filter(Boolean).join(' · ')}</span>
@@ -237,63 +279,56 @@ export default function BookingFlow({ user, lang, onBack, onDone, initialSelecti
         </div>
       )}
 
-      {/* ── Shifokor va vaqt ── */}
+      {/* ── Shifokor + kun + vaqt ── */}
       {step === 'slot' && doctor && (
         <>
           <section className="relative mt-5 overflow-hidden rounded-[26px_26px_26px_8px] bg-[#1e1e1e] p-4 text-white">
             <span aria-hidden className="absolute -right-8 -top-10 h-32 w-32 rounded-[64px_64px_64px_0] bg-primary-400/90" />
             <div className="relative flex items-center gap-3.5">
-              <Avatar doctor={doctor} index={0} size="h-16 w-16" />
+              <DoctorAvatar doctor={doctor} className="h-16 w-16" />
               <div className="min-w-0 flex-1">
-                <b className="block truncate text-lg font-bold leading-tight">{doctorName}</b>
+                <b className="block text-lg font-bold leading-tight">{doctorName}</b>
                 <span className="block truncate text-sm text-[#d6d6cf]">{nm(specialty || doctor.specialty)}</span>
               </div>
             </div>
             <div className="relative mt-4 grid grid-cols-3 gap-2 text-center">
               <Stat value={`${doctor.experienceYears || 0}+`} label={tr(lang, 'yil tajriba', 'лет опыта')} />
               <Stat value={`${doctor.avgServiceMin || 30}`} label={tr(lang, 'daqiqa', 'минут')} />
-              <Stat value={doctor.price ? money(doctor.price) : '—'} label={tr(lang, "so'm", 'сум')} />
+              <Stat value={price ? money(price) : '—'} label={tr(lang, "so'm", 'сум')} />
             </div>
-            {(clinic?.nameUz || doctor.clinic?.nameUz || doctor.room) && (
-              <p className="relative mt-3 flex items-center gap-1.5 text-[13px] text-[#d6d6cf]">
-                <MapPin className="h-3.5 w-3.5" />{[nm(clinic || doctor.clinic), doctor.room ? `${doctor.room}-${tr(lang, 'xona', 'каб.')}` : ''].filter(Boolean).join(' · ')}
-              </p>
-            )}
+            <div className="relative mt-3">
+              <DoctorContacts doctor={doctor} clinic={clinic || doctor.clinic} lang={lang} dark />
+            </div>
           </section>
 
-          <h2 className="mb-2.5 mt-6 text-lg font-semibold">{tr(lang, 'Sana', 'Дата')}</h2>
-          <div className="bm-scroll-x -mx-5 flex gap-2 overflow-x-auto px-5 pb-1">
-            {days.map((d, i) => {
-              const key = dateKey(d);
-              const on = key === date;
+          <div className="mt-6 grid grid-cols-2 gap-2.5" role="radiogroup" aria-label={tr(lang, 'Kun', 'День')}>
+            {([0, 1] as const).map((offset) => {
+              const on = day === offset;
               return (
-                <button key={key} type="button" onClick={() => void loadSlots(key)} aria-pressed={on} className={`flex w-[58px] shrink-0 flex-col items-center gap-0.5 rounded-[16px_16px_16px_4px] py-2.5 transition ${on ? 'bg-[#1e1e1e] text-white dark:bg-primary-400 dark:text-[#1e1e1e]' : 'bg-[#f4f4f1] dark:bg-slate-900'}`}>
-                  <span className={`text-xs font-medium ${on ? 'text-primary-400 dark:text-[#1e1e1e]' : 'text-[#66665f] dark:text-slate-400'}`}>{i === 0 ? tr(lang, 'Bugun', 'Сег.') : (lang === 'RU' ? WEEK_RU : WEEK_UZ)[d.getDay()]}</span>
-                  <span className="text-xl font-bold">{d.getDate()}</span>
+                <button key={offset} type="button" role="radio" aria-checked={on} onClick={() => void loadSlots(offset)} className={`rounded-[18px_18px_18px_5px] px-4 py-3 text-left transition ${on ? 'bg-[#1e1e1e] text-white dark:bg-primary-400 dark:text-[#1e1e1e]' : 'bg-[#f4f4f1] dark:bg-slate-900'}`}>
+                  <b className="block text-lg font-bold">{offset === 0 ? tr(lang, 'Bugun', 'Сегодня') : tr(lang, 'Ertaga', 'Завтра')}</b>
+                  <span className={`text-[13px] ${on ? 'text-primary-400 dark:text-[#1e1e1e]' : 'text-[#66665f] dark:text-slate-400'}`}>{dayLabel(tashkent(offset).key, lang)}</span>
                 </button>
               );
             })}
           </div>
 
-          <h2 className="mb-2.5 mt-6 flex items-baseline justify-between text-lg font-semibold">
-            {tr(lang, "Bo'sh vaqtlar", 'Свободное время')}
-            <span className="text-[13px] font-normal text-[#66665f] dark:text-slate-400">{longDate(date, lang)}</span>
-          </h2>
+          <h2 className="mb-2.5 mt-6 text-lg font-semibold">{tr(lang, "Bo'sh vaqtlar", 'Свободное время')}</h2>
           {slotsLoading ? (
             <div className="grid grid-cols-4 gap-2">{Array.from({ length: 8 }, (_, i) => <div key={i} className="h-12 animate-pulse rounded-[14px] bg-[#f4f4f1] dark:bg-slate-900" />)}</div>
           ) : slots.length ? (
             <div className="grid grid-cols-4 gap-2">
               {slots.map((s) => {
                 const on = slot?.startTime === s.startTime;
-                return (
-                  <button key={s.startTime} type="button" onClick={() => { setSlot(s); getTg()?.HapticFeedback?.selectionChanged?.(); }} aria-pressed={on} className={`h-12 rounded-[14px_14px_14px_4px] text-[15px] font-semibold tabular-nums transition ${on ? 'bg-primary-400 text-[#1e1e1e]' : 'bg-[#f4f4f1] dark:bg-slate-900'}`}>{s.startTime}</button>
-                );
+                return <button key={s.startTime} type="button" aria-pressed={on} onClick={() => { setSlot(s); getTg()?.HapticFeedback?.selectionChanged?.(); }} className={`h-12 rounded-[14px_14px_14px_4px] text-[15px] font-semibold tabular-nums transition ${on ? 'bg-primary-400 text-[#1e1e1e]' : 'bg-[#f4f4f1] dark:bg-slate-900'}`}>{s.startTime}</button>;
               })}
             </div>
           ) : (
-            <p className="rounded-[18px] bg-[#f4f4f1] px-5 py-8 text-center text-sm text-[#66665f] dark:bg-slate-900 dark:text-slate-400">{tr(lang, "Bu kunga bo'sh vaqt yo'q. Boshqa kunni tanlang.", 'На этот день нет свободного времени. Выберите другой день.')}</p>
+            <div className="rounded-[18px] bg-[#f4f4f1] px-5 py-7 text-center text-sm text-[#66665f] dark:bg-slate-900 dark:text-slate-400">
+              {day === 0 ? tr(lang, "Bugunga bo'sh vaqt qolmadi.", 'На сегодня свободного времени нет.') : tr(lang, "Ertaga bo'sh vaqt yo'q.", 'На завтра свободного времени нет.')}
+              {day === 0 && <button type="button" onClick={() => void loadSlots(1)} className="mt-3 block w-full font-semibold text-[#1e1e1e] underline underline-offset-4 dark:text-white">{tr(lang, "Ertangi vaqtlarni ko'rish", 'Посмотреть завтра')}</button>}
+            </div>
           )}
-          {date === dateKey(tashkentNow()) && slots.length > 0 && <p className="mt-2 text-xs text-[#66665f]">{tr(lang, 'Bugun uchun kamida 1 soatdan keyingi vaqtlar ko‘rsatiladi.', 'На сегодня показано время не ранее чем через час.')}</p>}
 
           <BottomBar>
             <button type="button" disabled={!slot} onClick={() => setStep('confirm')} className="flex h-14 w-full items-center justify-center gap-2 rounded-[18px_18px_18px_5px] bg-primary-400 text-[17px] font-semibold text-[#1e1e1e] transition active:scale-[.98] disabled:opacity-40">
@@ -304,24 +339,19 @@ export default function BookingFlow({ user, lang, onBack, onDone, initialSelecti
         </>
       )}
 
-      {/* ── Tasdiqlash ── */}
+      {/* ── Kim uchun + to'lov ── */}
       {step === 'confirm' && doctor && slot && (
         <>
-          <section className="mt-5 rounded-[24px_24px_24px_6px] bg-primary-400 p-5 text-[#1e1e1e]">
-            <p className="text-sm font-semibold text-[#4a3c00]">{longDate(date, lang)}</p>
-            <p className="mt-1 text-[40px] font-bold leading-none tracking-[-0.03em] tabular-nums">{slot.startTime}<span className="text-xl font-semibold text-[#4a3c00]"> – {slot.endTime}</span></p>
-            <div className="mt-4 flex items-center gap-3 rounded-[16px_16px_16px_4px] bg-white/55 p-3">
-              <Avatar doctor={doctor} index={1} size="h-11 w-11" />
-              <span className="min-w-0"><b className="block truncate font-semibold">{doctorName}</b><span className="block truncate text-[13px] text-[#3d3a2c]">{nm(specialty || doctor.specialty)}</span></span>
+          <section className="mt-5 rounded-[24px_24px_24px_6px] bg-primary-400 p-4 text-[#1e1e1e]">
+            <div className="flex items-center gap-3">
+              <DoctorAvatar doctor={doctor} index={1} className="h-12 w-12" text="text-base" />
+              <span className="min-w-0 flex-1"><b className="block truncate font-semibold">{doctorName}</b><span className="block truncate text-[13px] text-[#3d3a2c]">{nm(specialty || doctor.specialty)}</span></span>
+            </div>
+            <div className="mt-3 flex items-end justify-between">
+              <span><span className="block text-sm font-semibold text-[#4a3c00]">{dayLabel(date, lang)}</span><b className="text-[34px] font-bold leading-none tracking-[-0.03em] tabular-nums">{slot.startTime}</b></span>
+              <span className="text-right"><span className="flex items-center justify-end gap-1 text-[13px] text-[#4a3c00]"><Clock className="h-3.5 w-3.5" />{doctor.avgServiceMin || 30} {tr(lang, 'daq', 'мин')}</span><b className="text-xl font-bold">{price ? `${money(price)} ${tr(lang, "so'm", 'сум')}` : tr(lang, 'Narx klinikada', 'Цена в клинике')}</b></span>
             </div>
           </section>
-
-          <div className="mt-4 overflow-hidden rounded-[20px_20px_20px_6px] bg-[#f4f4f1] dark:bg-slate-900">
-            <InfoRow icon={Building2} label={tr(lang, 'Klinika', 'Клиника')} value={nm(clinic || doctor.clinic) || '—'} />
-            {doctor.room && <InfoRow icon={DoorOpen} label={tr(lang, 'Xona', 'Кабинет')} value={String(doctor.room)} />}
-            <InfoRow icon={Clock} label={tr(lang, 'Davomiyligi', 'Длительность')} value={`${doctor.avgServiceMin || 30} ${tr(lang, 'daqiqa', 'мин')}`} />
-            <InfoRow icon={Stethoscope} label={tr(lang, 'Qabul narxi', 'Стоимость')} value={doctor.price ? `${money(doctor.price)} ${tr(lang, "so'm", 'сум')}` : tr(lang, 'Klinikada aniqlanadi', 'Уточняется в клинике')} strong />
-          </div>
 
           <h2 className="mb-2.5 mt-6 text-lg font-semibold">{tr(lang, 'Kim uchun?', 'Для кого?')}</h2>
           <div className="grid grid-cols-3 gap-2" role="radiogroup">
@@ -329,35 +359,42 @@ export default function BookingFlow({ user, lang, onBack, onDone, initialSelecti
               <button key={key} type="button" role="radio" aria-checked={who === key} onClick={() => setWho(key)} className={`h-12 rounded-[14px_14px_14px_4px] text-[15px] font-semibold ${who === key ? 'bg-[#1e1e1e] text-white dark:bg-primary-400 dark:text-[#1e1e1e]' : 'bg-[#f4f4f1] dark:bg-slate-900'}`}>{label}</button>
             ))}
           </div>
-          {who !== 'SELF' && (
-            <label className="mt-3 block">
-              <span className="mb-1.5 block text-[13px] font-medium text-[#66665f]">{tr(lang, 'Bemorning ism-familiyasi', 'Ф.И.О. пациента')}</span>
-              <input value={patientName} onChange={(e) => setPatientName(e.target.value)} placeholder={tr(lang, 'Masalan: Ali Karimov', 'Например: Али Каримов')} className="h-12 w-full rounded-[14px_14px_14px_4px] border-[1.5px] border-[#ebeae5] bg-white px-3.5 text-[16px] outline-none focus:border-[#1e1e1e] dark:border-slate-700 dark:bg-slate-900" />
-            </label>
+          {who === 'CHILD' && (
+            <div className="bm-scroll-x -mx-5 mt-3 flex gap-2 overflow-x-auto px-5">
+              {kids.map((k) => (
+                <button key={k.id} type="button" aria-pressed={childId === k.id} onClick={() => setChildId(k.id)} className={`h-11 shrink-0 rounded-[14px_14px_14px_4px] px-4 text-[15px] font-semibold ${childId === k.id ? 'bg-primary-400 text-[#1e1e1e]' : 'bg-[#f4f4f1] dark:bg-slate-900'}`}>{k.firstName}</button>
+              ))}
+              {!kids.length && <p className="text-sm text-[#66665f]">{tr(lang, "Profil → Farzandlarim bo'limida farzand qo'shing.", 'Добавьте ребёнка в Профиль → Мои дети.')}</p>}
+            </div>
           )}
-          <p className="mt-4 text-[13px] text-[#66665f] dark:text-slate-400">{tr(lang, "To'lov qabulga borganingizda klinikada amalga oshiriladi.", 'Оплата производится в клинике во время приёма.')}</p>
+          {who === 'OTHER' && (
+            <input value={otherName} onChange={(e) => setOtherName(e.target.value)} placeholder={tr(lang, 'Bemorning ism-familiyasi', 'Ф.И.О. пациента')} className="mt-3 h-12 w-full rounded-[14px_14px_14px_4px] border-[1.5px] border-[#ebeae5] bg-white px-3.5 text-[16px] outline-none focus:border-[#1e1e1e] dark:border-slate-700 dark:bg-slate-900" />
+          )}
+
+          <h2 className="mb-2.5 mt-6 text-lg font-semibold">{tr(lang, "To'lov usuli", 'Способ оплаты')}</h2>
+          <div className="space-y-2" role="radiogroup">
+            {payOptions.map(({ key, title, note, icon: Icon, disabled }) => {
+              const on = pay === key;
+              return (
+                <button key={key} type="button" role="radio" aria-checked={on} disabled={disabled} onClick={() => setPay(key)} className={`flex min-h-[62px] w-full items-center gap-3 rounded-[18px_18px_18px_5px] border-[1.5px] px-3.5 text-left transition disabled:opacity-45 ${on ? 'border-[#1e1e1e] dark:border-primary-400' : 'border-[#ebeae5] dark:border-slate-800'}`}>
+                  <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-[12px_12px_12px_3px] ${key === 'CLICK' ? 'bg-[#0f6fff] text-white' : key === 'BECOIN' ? 'bg-primary-400 text-[#1e1e1e]' : 'bg-[#f4f4f1] dark:bg-slate-800'}`}><Icon className="h-5 w-5" /></span>
+                  <span className="min-w-0 flex-1"><b className="block font-semibold">{title}</b><span className="block truncate text-[13px] text-[#66665f] dark:text-slate-400">{note}</span></span>
+                  <span className={`h-[22px] w-[22px] shrink-0 rounded-full border-2 ${on ? 'border-[7px] border-[#1e1e1e] dark:border-primary-400' : 'border-[#cfcfc8] dark:border-slate-600'}`} />
+                </button>
+              );
+            })}
+          </div>
+          {!policy.canPayAtClinic && <p className="mt-2 rounded-[14px] bg-[#fff6cc] px-3.5 py-2.5 text-[13px] text-[#4a3c00]">{tr(lang, "Ikki marta navbatga kelinmagani uchun endi faqat Click yoki BeCoin bilan oldindan to'lash mumkin.", 'Из-за двух неявок теперь доступна только предоплата через Click или BeCoin.')}</p>}
 
           <BottomBar>
             <button type="button" disabled={submitting} onClick={() => void submit()} className="flex h-14 w-full items-center justify-center gap-2 rounded-[18px_18px_18px_5px] bg-[#1e1e1e] text-[17px] font-semibold text-white transition active:scale-[.98] disabled:opacity-60 dark:bg-primary-400 dark:text-[#1e1e1e]">
               <Check className="h-5 w-5 text-primary-400 dark:text-[#1e1e1e]" />
-              {submitting ? tr(lang, 'Yuborilmoqda…', 'Отправка…') : tr(lang, 'Navbatni tasdiqlash', 'Подтвердить запись')}
+              {submitting ? tr(lang, 'Yuborilmoqda…', 'Отправка…') : pay === 'CLICK' ? tr(lang, "Click bilan to'lash", 'Оплатить через Click') : pay === 'BECOIN' ? tr(lang, "BeCoin bilan to'lash", 'Оплатить BeCoin') : tr(lang, 'Navbatni tasdiqlash', 'Подтвердить запись')}
             </button>
           </BottomBar>
         </>
       )}
     </div>
-  );
-}
-
-const TONES = ['bg-primary-400 text-[#1e1e1e]', 'bg-[#1e1e1e] text-primary-400', 'bg-white text-[#1e1e1e]'];
-
-function Avatar({ doctor, index, size }: { doctor: any; index: number; size: string }) {
-  const photo = doctor?.photoUrl || doctor?.photo;
-  const initials = `${doctor?.firstName?.[0] || ''}${doctor?.lastName?.[0] || ''}`;
-  return (
-    <span className={`grid ${size} shrink-0 place-items-center overflow-hidden rounded-[18px_18px_18px_5px] text-lg font-bold ${TONES[index % TONES.length]}`}>
-      {photo ? <img src={photo} alt="" className="h-full w-full object-cover" /> : initials || <Stethoscope className="h-6 w-6" />}
-    </span>
   );
 }
 
@@ -372,16 +409,6 @@ function PickRow({ icon: Icon, title, sub, onClick }: { icon: any; title: string
       <span className="min-w-0 flex-1"><b className="block truncate font-semibold">{title}</b>{sub && <span className="block truncate text-[13px] text-[#66665f] dark:text-slate-400">{sub}</span>}</span>
       <ChevronRight className="h-5 w-5 text-[#9c9c94]" />
     </button>
-  );
-}
-
-function InfoRow({ icon: Icon, label, value, strong }: { icon: any; label: string; value: string; strong?: boolean }) {
-  return (
-    <div className="flex min-h-[54px] items-center gap-3 border-t border-[#e4e3dd] px-3.5 first:border-t-0 dark:border-slate-800">
-      <Icon className="h-[18px] w-[18px] text-[#66665f]" />
-      <span className="flex-1 text-[15px] text-[#66665f] dark:text-slate-400">{label}</span>
-      <span className={`text-right text-[15px] ${strong ? 'font-bold' : 'font-medium'}`}>{value}</span>
-    </div>
   );
 }
 

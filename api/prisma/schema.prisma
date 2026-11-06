@@ -1,246 +1,1294 @@
 generator client {
-    provider = "prisma-client-js"
-    binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
 }
 
 datasource db {
-    provider = "postgresql"
-    url      = env("DATABASE_URL")
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
 }
-
-// ─── Enums ──────────────────────────────────────────
-
-enum Language {
-    UZ
-    RU
-}
-
-enum Gender {
-    MALE
-    FEMALE
-    OTHER
-}
-
-enum Role {
-    FOUNDER
-    CLINIC_OWNER
-}
-
-enum AppointmentStatus {
-    PENDING
-    ACCEPTED
-    COMPLETED
-    CANCELLED
-}
-
-// ─── Region ─────────────────────────────────────────
 
 model Region {
-    id        String   @id @default(uuid())
-    nameUz    String
-    nameRu    String
-    createdAt DateTime @default(now())
-    updatedAt DateTime @updatedAt
+  id        String   @id @default(uuid())
+  nameUz    String
+  nameRu    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  clinics   Clinic[]
+  users     User[]
 
-    clinics Clinic[]
-    users   User[]
-
-    @@map("regions")
+  @@map("regions")
 }
-
-// ─── Clinic ─────────────────────────────────────────
 
 model Clinic {
-    id        String   @id @default(uuid())
-    nameUz    String
-    nameRu    String
-    address   String?
-    phone     String?
-    regionId  String
-    createdAt DateTime @default(now())
-    updatedAt DateTime @updatedAt
+  id                         String                       @id @default(uuid())
+  nameUz                     String
+  nameRu                     String
+  address                    String?
+  phone                      String?
+  regionId                   String
+  createdAt                  DateTime                     @default(now())
+  updatedAt                  DateTime                     @updatedAt
+  subscriptionPrice          Int                          @default(0)
+  insuranceEnabled           Boolean                      @default(false)
+  isActive                   Boolean                      @default(true)
+  paidChatEnabled            Boolean                      @default(false)
+  paidChatPrice              Int                          @default(0)
+  instagramUrl               String?
+  telegramUrl                String?
+  telegramBotToken           String?
+  telegramBotUsername        String?
+  botAccessEnabled           Boolean                      @default(false)
+  logoUrl                    String?
+  websiteUrl                 String?
+  botWebappSettings          Json?
+  clinic_bot_users           clinic_bot_users[]
+  clinic_crm_accounts        clinic_crm_accounts[]
+  clinic_home_visit_requests clinic_home_visit_requests[]
+  clinic_insurance_plans     clinic_insurance_plans[]
+  clinic_lead_events         clinic_lead_events[]
+  clinic_lead_forms          clinic_lead_forms[]
+  clinic_leads               clinic_leads[]
+  clinic_medical_documents   clinic_medical_documents[]
+  owner                      ClinicOwner?
+  clinic_patients            clinic_patients[]
+  clinic_webapp_services     clinic_webapp_services[]
+  region                     Region                       @relation(fields: [regionId], references: [id])
+  doctors                    Doctor[]
+  insurance_requests         insurance_requests[]
+  nurses                     nurses[]
+  prescriptions              prescriptions[]
+  subscription_requests      subscription_requests[]
+  support_tickets            support_tickets[]
 
-    region  Region       @relation(fields: [regionId], references: [id])
-    owner   ClinicOwner?
-    doctors Doctor[]
-
-    @@map("clinics")
+  @@map("clinics")
 }
 
-// ─── Admin / Clinic Owner ───────────────────────────
-
 model Admin {
-    id        String   @id @default(uuid())
-    phone     String   @unique
-    password  String
-    role      Role     @default(FOUNDER)
-    createdAt DateTime @default(now())
-    updatedAt DateTime @updatedAt
+  id               String             @id @default(uuid())
+  phone            String             @unique
+  password         String
+  role             Role               @default(FOUNDER)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  username         String             @unique
+  support_messages support_messages[]
 
-    @@map("admins")
+  @@map("admins")
 }
 
 model ClinicOwner {
-    id        String   @id @default(uuid())
-    phone     String   @unique
-    password  String
-    clinicId  String   @unique
-    createdAt DateTime @default(now())
-    updatedAt DateTime @updatedAt
+  id        String   @id @default(uuid())
+  phone     String   @unique
+  password  String
+  clinicId  String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  clinic    Clinic   @relation(fields: [clinicId], references: [id])
 
-    clinic Clinic @relation(fields: [clinicId], references: [id])
-
-    @@map("clinic_owners")
+  @@map("clinic_owners")
 }
-
-// ─── Specialty (managed by Founder) ─────────────────
 
 model Specialty {
-    id        String   @id @default(uuid())
-    nameUz    String
-    nameRu    String
-    createdAt DateTime @default(now())
-    updatedAt DateTime @updatedAt
+  id        String   @id @default(uuid())
+  nameUz    String
+  nameRu    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  doctors   Doctor[]
 
-    doctors Doctor[]
-
-    @@map("specialties")
+  @@map("specialties")
 }
-
-// ─── Doctor ─────────────────────────────────────────
 
 model Doctor {
-    id              String   @id @default(uuid())
-    firstName       String
-    lastName        String
-    phone           String   @unique
-    password        String
-    photo           String?
-    room            String?
-    specialtyId     String
-    experienceYears Int      @default(0)
-    price           Int      @default(0)
-    avgServiceMin   Int      @default(30)
-    clinicId        String
-    createdAt       DateTime @default(now())
-    updatedAt       DateTime @updatedAt
+  id                                    String                  @id @default(uuid())
+  firstName                             String
+  lastName                              String
+  phone                                 String                  @unique
+  password                              String
+  photo                                 String?
+  experienceYears                       Int                     @default(0)
+  price                                 Int                     @default(0)
+  avgServiceMin                         Int                     @default(30)
+  clinicId                              String
+  createdAt                             DateTime                @default(now())
+  updatedAt                             DateTime                @updatedAt
+  specialtyId                           String
+  room                                  String?
+  telegramId                            BigInt?                 @unique
+  isTelegramLinked                      Boolean                 @default(false)
+  telegramUsername                      String?
+  bioru                                 String?
+  biouz                                 String?
+  subscriptionPrice                     Int                     @default(0)
+  isActive                              Boolean                 @default(true)
+  paidChatEnabled                       Boolean                 @default(false)
+  paidChatApplicationStatus             String                  @default("NONE")
+  paidChatRequestedAt                   DateTime?
+  paidChatReviewedAt                    DateTime?
+  username                              String?                 @unique
+  personalSubscriptionEnabled           Boolean                 @default(false)
+  personalSubscriptionApplicationStatus String                  @default("NONE")
+  personalSubscriptionRequestedAt       DateTime?
+  personalSubscriptionReviewedAt        DateTime?
+  paidChatPrice                         Int                     @default(0)
+  revenueSharePercent                   Int                     @default(0)
+  telegramUserId                        String?
+  firstVisitPrice                       Int                     @default(0)
+  followUpPrice                         Int                     @default(0)
+  workLocation                          String?
+  familyDiscountPercent                 Int                     @default(10)
+  ai_action_approvals                   ai_action_approvals[]
+  ai_agent_subscriptions                ai_agent_subscriptions?
+  ai_audit_logs                         ai_audit_logs[]
+  appointments                          Appointment[]
+  consultations                         consultations[]
+  diagnoses                             Diagnosis[]
+  doctor_extra_services                 doctor_extra_services[]
+  doctor_questions                      doctor_questions[]
+  doctor_subscriptions                  doctor_subscriptions[]
+  clinic                                Clinic                  @relation(fields: [clinicId], references: [id])
+  specialty                             Specialty               @relation(fields: [specialtyId], references: [id])
+  paid_chat_accesses                    paid_chat_accesses[]
+  prescriptions                         prescriptions[]
+  reviews                               Review[]
+  schedules                             Schedule[]
+  subscription_requests                 subscription_requests[]
+  timeOffs                              TimeOff[]
 
-    specialty    Specialty     @relation(fields: [specialtyId], references: [id])
-    clinic       Clinic        @relation(fields: [clinicId], references: [id])
-    appointments Appointment[]
-    timeOffs     TimeOff[]
-    reviews      Review[]
-    diagnoses    Diagnosis[]
-    schedules    Schedule[]
-
-    @@map("doctors")
+  @@map("doctors")
 }
-
-// ─── Schedule (static daily work hours) ─────────────
 
 model Schedule {
-    id        String   @id @default(uuid())
-    doctorId  String
-    dayOfWeek Int // 0=Sunday … 6=Saturday
-    startTime String // "09:00"
-    endTime   String // "18:00"
-    createdAt DateTime @default(now())
-    updatedAt DateTime @updatedAt
+  id        String   @id @default(uuid())
+  doctorId  String
+  dayOfWeek Int
+  startTime String
+  endTime   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  doctor    Doctor   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
 
-    doctor Doctor @relation(fields: [doctorId], references: [id], onDelete: Cascade)
-
-    @@unique([doctorId, dayOfWeek])
-    @@map("schedules")
+  @@unique([doctorId, dayOfWeek])
+  @@map("schedules")
 }
-
-// ─── TimeOff (doctor rest / day-off) ────────────────
 
 model TimeOff {
-    id        String   @id @default(uuid())
-    doctorId  String
-    date      DateTime @db.Date
-    startTime String? // null = full day off
-    endTime   String?
-    reason    String?
-    createdAt DateTime @default(now())
+  id        String   @id @default(uuid())
+  doctorId  String
+  date      DateTime @db.Date
+  startTime String?
+  endTime   String?
+  reason    String?
+  createdAt DateTime @default(now())
+  doctor    Doctor   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
 
-    doctor Doctor @relation(fields: [doctorId], references: [id], onDelete: Cascade)
-
-    @@map("time_offs")
+  @@map("time_offs")
 }
-
-// ─── User (patient / bot user) ──────────────────────
 
 model User {
-    id         String   @id @default(uuid())
-    phone      String   @unique
-    firstName  String?
-    lastName   String?
-    language   Language @default(UZ)
-    gender     Gender?
-    regionId   String?
-    telegramId BigInt?  @unique
-    createdAt  DateTime @default(now())
-    updatedAt  DateTime @updatedAt
+  id                         String                       @id @default(uuid())
+  phone                      String                       @unique
+  firstName                  String?
+  lastName                   String?
+  language                   Language                     @default(UZ)
+  regionId                   String?
+  createdAt                  DateTime                     @default(now())
+  updatedAt                  DateTime                     @updatedAt
+  telegramId                 BigInt?                      @unique
+  district                   String?
+  fullAddress                String?
+  height                     Float?
+  pnfl                       String?                      @unique
+  weight                     Float?
+  isVerified                 Boolean                      @default(false)
+  gender                     Gender?
+  birthDate                  DateTime?                    @db.Date
+  noShowCount                Int                          @default(0)
+  payAtClinicBlockedAt       DateTime?
+  isBlocked                  Boolean                      @default(false)
+  blockedAt                  DateTime?
+  blockedReason              String?
+  telegramUsername           String?
+  passportSeries             String?                      @unique
+  appointments               Appointment[]
+  becoin_purchases           becoin_purchases[]
+  becoin_wallets             becoin_wallets?
+  click_transactions         click_transactions[]
+  clinic_bot_users           clinic_bot_users[]
+  clinic_home_visit_requests clinic_home_visit_requests[]
+  clinic_insurance_purchases clinic_insurance_purchases[]
+  clinic_medical_documents   clinic_medical_documents[]
+  clinic_patients            clinic_patients[]
+  consultations              consultations[]
+  doctor_questions           doctor_questions[]
+  doctor_subscriptions       doctor_subscriptions[]
+  insurance_requests         insurance_requests[]
+  paid_chat_accesses         paid_chat_accesses[]
+  prescriptions              prescriptions[]
+  reviews                    Review[]
+  subscription_requests      subscription_requests[]
+  support_tickets            support_tickets[]
+  user_notifications         user_notifications[]
+  children                   UserChild[]
+  region                     Region?                      @relation(fields: [regionId], references: [id])
 
-    region       Region?       @relation(fields: [regionId], references: [id])
-    appointments Appointment[]
-    reviews      Review[]
-
-    @@map("users")
+  @@map("users")
 }
-
-// ─── Appointment ────────────────────────────────────
 
 model Appointment {
-    id           String            @id @default(uuid())
-    userId       String?
-    doctorId     String
-    date         DateTime          @db.Date
-    startTime    String // "09:00"
-    endTime      String // "09:30"
-    status       AppointmentStatus @default(PENDING)
-    patientName  String?
-    patientPhone String?
-    finalPrice   Int?
-    createdAt    DateTime          @default(now())
-    updatedAt    DateTime          @updatedAt
+  id                         String                       @id @default(uuid())
+  userId                     String?
+  doctorId                   String
+  date                       DateTime                     @db.Date
+  startTime                  String
+  endTime                    String
+  status                     AppointmentStatus            @default(PENDING)
+  patientName                String?
+  patientPhone               String?
+  createdAt                  DateTime                     @default(now())
+  updatedAt                  DateTime                     @updatedAt
+  finalPrice                 Int?
+  beCoinPaid                 Int                          @default(0)
+  paymentStatus              String                       @default("UNPAID")
+  paymentMethod              String?
+  paidAmount                 Int                          @default(0)
+  paidAt                     DateTime?
+  cashierId                  String?
+  createdById                String?
+  referredFromAppointmentId  String?
+  referralNote               String?
+  doctorReminderSentAt       DateTime?
+  doctorReminderCount        Int                          @default(0)
+  checkedInAt                DateTime?
+  receptionistId             String?
+  bookingSource              String                       @default("ONLINE")
+  patientPnfl                String?
+  patientRelation            String                       @default("SELF")
+  patientBirthYear           Int?
+  visitType                  String                       @default("FIRST")
+  basePrice                  Int?
+  discountPercent            Int                          @default(0)
+  discountAmount             Int                          @default(0)
+  familyGroupId              String?
+  appointment_extra_services appointment_extra_services[]
+  doctor                     Doctor                       @relation(fields: [doctorId], references: [id])
+  user                       User?                        @relation(fields: [userId], references: [id])
+  becoin_transactions        becoin_transactions[]
+  click_transactions         click_transactions[]
+  diagnosis                  Diagnosis?
+  prescriptions              prescriptions[]
 
-    user      User?      @relation(fields: [userId], references: [id])
-    doctor    Doctor     @relation(fields: [doctorId], references: [id])
-    diagnosis Diagnosis?
-
-    @@map("appointments")
+  @@index([doctorId, date, checkedInAt])
+  @@index([status, doctorReminderSentAt, date], map: "appointments_doctor_reminder_idx")
+  @@index([familyGroupId, date])
+  @@index([patientPnfl, date])
+  @@index([userId, status])
+  @@map("appointments")
 }
-
-// ─── Diagnosis ──────────────────────────────────────
 
 model Diagnosis {
-    id            String   @id @default(uuid())
-    appointmentId String   @unique
-    doctorId      String
-    description   String
-    prescription  String?
-    createdAt     DateTime @default(now())
+  id            String      @id @default(uuid())
+  appointmentId String      @unique
+  doctorId      String
+  description   String
+  createdAt     DateTime    @default(now())
+  prescription  String?
+  appointment   Appointment @relation(fields: [appointmentId], references: [id])
+  doctor        Doctor      @relation(fields: [doctorId], references: [id])
 
-    appointment Appointment @relation(fields: [appointmentId], references: [id])
-    doctor      Doctor      @relation(fields: [doctorId], references: [id])
-
-    @@map("diagnoses")
+  @@map("diagnoses")
 }
 
-// ─── Review ─────────────────────────────────────────
-
 model Review {
-    id        String   @id @default(uuid())
-    userId    String
-    doctorId  String
-    rating    Int // 1-5
-    comment   String?
-    createdAt DateTime @default(now())
+  id        String   @id @default(uuid())
+  userId    String
+  doctorId  String
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now())
+  doctor    Doctor   @relation(fields: [doctorId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
 
-    user   User   @relation(fields: [userId], references: [id])
-    doctor Doctor @relation(fields: [doctorId], references: [id])
+  @@map("reviews")
+}
 
-    @@map("reviews")
+model AppVersion {
+  id                   Int      @id @default(autoincrement())
+  platform             String
+  latest_version       String
+  min_required_version String
+  store_url            String?
+  update_title         String?
+  update_description   String?
+  is_active            Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
+model ai_action_approvals {
+  id                     String                 @id @default(uuid())
+  agentId                String
+  doctorId               String
+  actionType             String
+  title                  String
+  payload                Json
+  riskLevel              String                 @default("MEDIUM")
+  status                 String                 @default("PENDING")
+  reviewedById           String?
+  reviewedAt             DateTime?
+  expiresAt              DateTime?
+  createdAt              DateTime               @default(now())
+  ai_agent_subscriptions ai_agent_subscriptions @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  doctors                Doctor                 @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@index([doctorId, createdAt])
+  @@index([status, createdAt])
+}
+
+model ai_admins {
+  id                String    @id @default(uuid())
+  username          String    @unique
+  password          String
+  isActive          Boolean   @default(true)
+  failedAttempts    Int       @default(0)
+  lockedUntil       DateTime?
+  lastLoginAt       DateTime?
+  passwordChangedAt DateTime  @default(now())
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model ai_agent_subscriptions {
+  id                  String                @id @default(uuid())
+  doctorId            String                @unique
+  agentName           String                @default("Jarvis")
+  status              String                @default("PENDING")
+  plan                String                @default("STANDARD")
+  monthlyPrice        Int                   @default(0)
+  monthlyLimit        Int                   @default(500)
+  usedThisMonth       Int                   @default(0)
+  activeFrom          DateTime?
+  activeUntil         DateTime?
+  approvedById        String?
+  approvedAt          DateTime?
+  disabledReason      String?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime @updatedAt
+  ai_action_approvals ai_action_approvals[]
+  doctors             Doctor                @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  ai_audit_logs       ai_audit_logs[]
+
+  @@index([status, createdAt])
+}
+
+model ai_audit_logs {
+  id                     String                  @id @default(uuid())
+  agentId                String?
+  doctorId               String?
+  actorId                String?
+  actorRole              String
+  action                 String
+  entityType             String
+  entityId               String?
+  summary                String
+  metadata               Json?
+  ipAddress              String?
+  createdAt              DateTime                @default(now())
+  ai_agent_subscriptions ai_agent_subscriptions? @relation(fields: [agentId], references: [id])
+  doctors                Doctor?                 @relation(fields: [doctorId], references: [id])
+
+  @@index([createdAt])
+  @@index([doctorId, createdAt])
+}
+
+model appointment_extra_services {
+  id                    String                 @id @default(uuid())
+  appointmentId         String
+  serviceId             String?
+  nameUz                String
+  nameRu                String?
+  price                 Int
+  quantity              Int                    @default(1)
+  createdAt             DateTime               @default(now())
+  appointments          Appointment            @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  doctor_extra_services doctor_extra_services? @relation(fields: [serviceId], references: [id])
+
+  @@index([appointmentId])
+}
+
+model audit_logs {
+  id         String   @id @default(uuid())
+  actorId    String?
+  actorName  String
+  actorRole  String
+  action     String
+  entityType String
+  entityId   String?
+  summary    String
+  ipAddress  String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([entityType, entityId])
+}
+
+model banners {
+  id          String    @id @default(uuid())
+  titleUz     String
+  titleRu     String?
+  subtitleUz  String?
+  subtitleRu  String?
+  imageUrl    String?
+  actionLabel String?
+  actionUrl   String?
+  placement   String    @default("HOME")
+  sortOrder   Int       @default(0)
+  isActive    Boolean   @default(true)
+  startsAt    DateTime?
+  endsAt      DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime @updatedAt
+  @@index([placement, isActive, sortOrder])
+}
+
+model becoin_purchases {
+  id                 String               @id @default(uuid())
+  userId             String
+  merchantTransId    String               @unique
+  amount             Int
+  coinAmount         Int
+  status             String               @default("PENDING")
+  paidAt             DateTime?
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime @updatedAt
+  users              User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  click_transactions click_transactions[]
+
+  @@index([userId, createdAt])
+}
+
+model becoin_transactions {
+  id             String                @id @default(uuid())
+  walletId       String
+  appointmentId  String?
+  type           BeCoinTransactionType
+  amount         Int
+  balanceAfter   Int
+  description    String?
+  idempotencyKey String?               @unique
+  createdBy      String?
+  createdAt      DateTime              @default(now())
+  appointments   Appointment?          @relation(fields: [appointmentId], references: [id])
+  becoin_wallets becoin_wallets        @relation(fields: [walletId], references: [id], onDelete: Cascade)
+
+  @@index([appointmentId])
+  @@index([walletId, createdAt])
+}
+
+model becoin_wallets {
+  id                  String                @id @default(uuid())
+  userId              String                @unique
+  balance             Int                   @default(0)
+  earned              Int                   @default(0)
+  spent               Int                   @default(0)
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime @updatedAt
+  becoin_transactions becoin_transactions[]
+  users               User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model child_profiles {
+  id                     String                @id @default(uuid())
+  subscriptionRequestId  String
+  fullName               String
+  pnfl                   String
+  height                 Float?
+  weight                 Float?
+  bodyMassIndex          Float?
+  chestCircumference     Float?
+  headCircumference      Float?
+  skinScars              String?
+  bloodTest              String?
+  bloodBiochemicalTest   String?
+  rw                     String?
+  hiv                    String?
+  hepatitis              String?
+  vaccinationCompleted   Boolean?
+  diseaseHistory         String?
+  schoolInfo             String?
+  birthWeight            Float?
+  wasBreastFed           Boolean?
+  hospitalizationHistory String?
+  dentalCondition        String?
+  childOrder             Int?
+  pregnancyOrder         Int?
+  livingCondition        String?
+  heatingCondition       String?
+  housingType            String?
+  createdAt              DateTime              @default(now())
+  updatedAt              DateTime @updatedAt
+  subscription_requests  subscription_requests @relation(fields: [subscriptionRequestId], references: [id], onDelete: Cascade)
+
+  @@unique([subscriptionRequestId, pnfl])
+}
+
+model click_transactions {
+  id                           String                        @id @default(uuid())
+  clickTransId                 String                        @unique
+  serviceId                    String
+  orderId                      String?
+  userId                       String?
+  amount                       Int
+  state                        Int
+  prepareId                    String?
+  createTime                   BigInt                        @default(0)
+  performTime                  BigInt                        @default(0)
+  cancelTime                   BigInt                        @default(0)
+  createdAt                    DateTime                      @default(now())
+  updatedAt                    DateTime @updatedAt
+  purchaseId                   String?
+  insurancePaymentId           String?
+  clickPaydocId                String?
+  errorCode                    Int?
+  errorNote                    String?
+  beCoinPurchaseId             String?
+  doctorSubscriptionPaymentId  String?
+  becoin_purchases             becoin_purchases?             @relation(fields: [beCoinPurchaseId], references: [id])
+  doctor_subscription_payments doctor_subscription_payments? @relation(fields: [doctorSubscriptionPaymentId], references: [id])
+  clinic_insurance_payments    clinic_insurance_payments?    @relation(fields: [insurancePaymentId], references: [id])
+  appointments                 Appointment?                  @relation(fields: [orderId], references: [id])
+  clinic_insurance_purchases   clinic_insurance_purchases?   @relation(fields: [purchaseId], references: [id])
+  users                        User?                         @relation(fields: [userId], references: [id])
+}
+
+model clinic_bot_users {
+  id               String   @id @default(uuid())
+  clinicId         String
+  userId           String
+  telegramId       BigInt
+  telegramUsername String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  clinics          Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  users            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([clinicId, telegramId])
+  @@index([clinicId, createdAt])
+}
+
+model clinic_crm_accounts {
+  id                 String    @id @default(uuid())
+  clinicId           String
+  username           String    @unique
+  password           String
+  firstName          String
+  lastName           String?
+  phone              String?
+  role               String
+  doctorId           String?   @unique
+  isActive           Boolean   @default(true)
+  mustChangePassword Boolean   @default(true)
+  lastLoginAt        DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime @updatedAt
+  permissions        Json?
+  telegramUserId     String?
+  telegramId         BigInt?   @unique
+  clinics            Clinic    @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@index([clinicId, role])
+}
+
+model clinic_home_visit_requests {
+  id          String    @id @default(uuid())
+  clinicId    String
+  userId      String
+  nurseId     String?
+  service     String
+  address     String
+  preferredAt DateTime?
+  note        String?
+  status      String    @default("NEW")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime @updatedAt
+  clinics     Clinic    @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  nurses      nurses?   @relation(fields: [nurseId], references: [id])
+  users       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([clinicId, status, createdAt])
+  @@index([clinicId, userId, createdAt])
+}
+
+model clinic_insurance_members {
+  id                         String                     @id @default(uuid())
+  purchaseId                 String
+  firstName                  String
+  lastName                   String
+  pnfl                       String
+  relation                   String?
+  createdAt                  DateTime                   @default(now())
+  updatedAt                  DateTime @updatedAt
+  fatherName                 String?
+  medicalCheckPassed         Boolean?
+  medicalCheckAt             DateTime?
+  medicalComment             String?
+  height                     Float?
+  weight                     Float?
+  bodyMassIndex              Float?
+  chestCircumference         Float?
+  headCircumference          Float?
+  skinScars                  String?
+  bloodTest                  String?
+  bloodBiochemicalTest       String?
+  rw                         String?
+  hiv                        String?
+  hepatitis                  String?
+  vaccinationCompleted       Boolean?
+  diseaseHistory             String?
+  schoolInfo                 String?
+  birthWeight                Float?
+  wasBreastFed               Boolean?
+  hospitalizationHistory     String?
+  dentalCondition            String?
+  childOrder                 Int?
+  pregnancyOrder             Int?
+  livingCondition            String?
+  heatingCondition           String?
+  housingType                String?
+  clinic_insurance_purchases clinic_insurance_purchases @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+}
+
+model clinic_insurance_payments {
+  id                         String                     @id @default(uuid())
+  purchaseId                 String
+  periodIndex                Int
+  periodStart                DateTime
+  periodEnd                  DateTime
+  amount                     Int
+  status                     InsurancePaymentStatus     @default(PENDING)
+  paidAt                     DateTime?
+  paymentMethod              String?
+  createdAt                  DateTime                   @default(now())
+  updatedAt                  DateTime @updatedAt
+  merchantTransId            String?                    @unique
+  payerName                  String?
+  receiptNumber              String?
+  click_transactions         click_transactions[]
+  clinic_insurance_purchases clinic_insurance_purchases @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+
+  @@unique([purchaseId, periodIndex])
+}
+
+model clinic_insurance_plans {
+  id                         String                       @id @default(uuid())
+  clinicId                   String
+  nameUz                     String
+  nameRu                     String
+  descriptionUz              String?
+  descriptionRu              String?
+  pricePerPerson             Int
+  minPersons                 Int                          @default(1)
+  maxPersons                 Int?
+  durationMonths             Int                          @default(12)
+  isActive                   Boolean                      @default(true)
+  createdAt                  DateTime                     @default(now())
+  updatedAt                  DateTime @updatedAt
+  clinics                    Clinic                       @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  clinic_insurance_purchases clinic_insurance_purchases[]
+}
+
+model clinic_insurance_purchases {
+  id                        String                      @id @default(uuid())
+  planId                    String
+  userId                    String?
+  holderFirstName           String
+  holderLastName            String
+  holderPhone               String
+  holderPnfl                String
+  numberOfPersons           Int
+  pricePerPerson            Int
+  totalPrice                Int
+  durationMonths            Int
+  status                    InsuranceRequestStatus      @default(PENDING)
+  startDate                 DateTime?
+  endDate                   DateTime?
+  approvedAt                DateTime?
+  comment                   String?
+  createdAt                 DateTime                    @default(now())
+  updatedAt                 DateTime @updatedAt
+  click_transactions        click_transactions[]
+  clinic_insurance_members  clinic_insurance_members[]
+  clinic_insurance_payments clinic_insurance_payments[]
+  clinic_insurance_plans    clinic_insurance_plans      @relation(fields: [planId], references: [id])
+  users                     User?                       @relation(fields: [userId], references: [id])
+}
+
+model clinic_lead_events {
+  id        String   @id @default(uuid())
+  clinicId  String
+  source    String
+  campaign  String?
+  referrer  String?
+  userAgent String?
+  ipAddress String?
+  createdAt DateTime @default(now())
+  clinics   Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@index([clinicId, source, createdAt])
+}
+
+model clinic_lead_forms {
+  id           String         @id @default(uuid())
+  clinicId     String
+  title        String
+  description  String?
+  slug         String         @unique
+  fields       Json
+  isActive     Boolean        @default(true)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime @updatedAt
+  clinics      Clinic         @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  clinic_leads clinic_leads[]
+
+  @@index([clinicId, createdAt])
+}
+
+model clinic_leads {
+  id                String            @id @default(uuid())
+  clinicId          String
+  formId            String
+  source            String            @default("direct")
+  campaign          String?
+  firstName         String?
+  phone             String?
+  answers           Json
+  status            String            @default("NEW")
+  note              String?
+  assignedToId      String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime @updatedAt
+  clinics           Clinic            @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  clinic_lead_forms clinic_lead_forms @relation(fields: [formId], references: [id], onDelete: Cascade)
+
+  @@index([clinicId, source, campaign, createdAt])
+  @@index([clinicId, status, createdAt])
+}
+
+model clinic_medical_documents {
+  id           String   @id @default(uuid())
+  clinicId     String
+  userId       String
+  type         String
+  title        String
+  description  String?
+  fileUrl      String
+  mimeType     String
+  originalName String
+  createdById  String?
+  createdAt    DateTime @default(now())
+  clinics      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  users        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([clinicId, userId, createdAt])
+}
+
+model clinic_patients {
+  id          String   @id @default(uuid())
+  clinicId    String
+  userId      String
+  createdById String?
+  createdAt   DateTime @default(now())
+  clinics     Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  users       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([clinicId, userId])
+  @@index([clinicId, createdAt])
+}
+
+model clinic_webapp_services {
+  id          String   @id @default(uuid())
+  clinicId    String
+  name        String
+  description String?
+  price       Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  clinics     Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@index([clinicId, isActive, name])
+}
+
+model consultation_messages {
+  id             String        @id @default(uuid())
+  consultationId String
+  sender         String
+  message        String
+  readAt         DateTime?
+  createdAt      DateTime      @default(now())
+  mediaType      String?
+  mediaPath      String?
+  mimeType       String?
+  originalName   String?
+  mediaSize      Int?
+  consultations  consultations @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+
+  @@index([consultationId, createdAt])
+}
+
+model consultations {
+  id                    String                  @id @default(uuid())
+  userId                String
+  doctorId              String
+  subject               String
+  status                String                  @default("OPEN")
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime @updatedAt
+  consultation_messages consultation_messages[]
+  doctors               Doctor                  @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  users                 User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([doctorId, status, updatedAt])
+  @@index([userId, updatedAt])
+}
+
+model crm_notification_reads {
+  id                String            @id @default(uuid())
+  notificationId    String
+  actorId           String
+  readAt            DateTime          @default(now())
+  crm_notifications crm_notifications @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@unique([notificationId, actorId])
+  @@index([actorId, readAt])
+}
+
+model crm_notifications {
+  id                     String                   @id @default(uuid())
+  title                  String
+  body                   String
+  imageUrl               String?
+  createdAt              DateTime                 @default(now())
+  crm_notification_reads crm_notification_reads[]
+
+  @@index([createdAt])
+}
+
+model doctor_extra_services {
+  id                         String                       @id @default(uuid())
+  doctorId                   String
+  nameUz                     String
+  nameRu                     String?
+  price                      Int
+  isActive                   Boolean                      @default(true)
+  sortOrder                  Int                          @default(0)
+  createdAt                  DateTime                     @default(now())
+  updatedAt                  DateTime @updatedAt
+  appointment_extra_services appointment_extra_services[]
+  doctors                    Doctor                       @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@index([doctorId, isActive, sortOrder])
+}
+
+model doctor_question_messages {
+  id               String           @id @default(uuid())
+  questionId       String
+  sender           String
+  message          String
+  readAt           DateTime?
+  createdAt        DateTime         @default(now())
+  doctor_questions doctor_questions @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([questionId, createdAt])
+}
+
+model doctor_questions {
+  id                       String                     @id @default(uuid())
+  userId                   String
+  doctorId                 String
+  subject                  String
+  status                   String                     @default("OPEN")
+  createdAt                DateTime                   @default(now())
+  updatedAt                DateTime @updatedAt
+  doctor_question_messages doctor_question_messages[]
+  doctors                  Doctor                     @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  users                    User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([doctorId, status, updatedAt])
+  @@index([userId, updatedAt])
+}
+
+model doctor_subscription_payments {
+  id                   String               @id @default(uuid())
+  subscriptionId       String
+  amount               Int
+  paidAt               DateTime?
+  dueDate              DateTime
+  status               PaymentStatus        @default(PENDING)
+  paymentMethod        String?
+  transactionId        String?
+  note                 String?
+  createdAt            DateTime             @default(now())
+  doctorSharePercent   Int                  @default(40)
+  doctorShareAmount    Int                  @default(0)
+  projectShareAmount   Int                  @default(0)
+  merchantTransId      String?              @unique
+  payerName            String?
+  click_transactions   click_transactions[]
+  doctor_subscriptions doctor_subscriptions @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+}
+
+model doctor_subscriptions {
+  id                           String                         @id @default(uuid())
+  doctorId                     String
+  userId                       String?
+  patientName                  String?
+  patientPhone                 String?
+  patientPnfl                  String?
+  monthlyPrice                 Int
+  status                       DoctorSubscriptionStatus       @default(ACTIVE)
+  startDate                    DateTime                       @default(now())
+  nextPaymentDate              DateTime
+  notes                        String?
+  createdAt                    DateTime                       @default(now())
+  updatedAt                    DateTime @updatedAt
+  doctor_subscription_payments doctor_subscription_payments[]
+  doctors                      Doctor                         @relation(fields: [doctorId], references: [id])
+  users                        User?                          @relation(fields: [userId], references: [id])
+}
+
+model insurance_children {
+  id                     String             @id @default(uuid())
+  insuranceRequestId     String
+  firstName              String
+  lastName               String
+  pnfl                   String
+  createdAt              DateTime           @default(now())
+  height                 Float?
+  weight                 Float?
+  bodyMassIndex          Float?
+  chestCircumference     Float?
+  headCircumference      Float?
+  skinScars              String?
+  bloodTest              String?
+  bloodBiochemicalTest   String?
+  rw                     String?
+  hiv                    String?
+  hepatitis              String?
+  vaccinationCompleted   Boolean?
+  diseaseHistory         String?
+  schoolInfo             String?
+  birthWeight            Float?
+  wasBreastFed           Boolean?
+  hospitalizationHistory String?
+  dentalCondition        String?
+  childOrder             Int?
+  pregnancyOrder         Int?
+  livingCondition        String?
+  heatingCondition       String?
+  housingType            String?
+  updatedAt              DateTime @updatedAt
+  fatherName             String?
+  insurance_requests     insurance_requests @relation(fields: [insuranceRequestId], references: [id], onDelete: Cascade)
+}
+
+model insurance_requests {
+  id                 String                 @id @default(uuid())
+  userId             String?
+  clinicId           String?
+  firstName          String
+  lastName           String
+  phone              String
+  passportSeries     String
+  pnfl               String
+  status             InsuranceRequestStatus @default(PENDING)
+  comment            String?
+  approvedAt         DateTime?
+  expiresAt          DateTime?
+  monthlyPrice       Int?
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime @updatedAt
+  insurance_children insurance_children[]
+  clinics            Clinic?                @relation(fields: [clinicId], references: [id])
+  users              User?                  @relation(fields: [userId], references: [id])
+}
+
+model login_otp_challenges {
+  id         String    @id @default(uuid())
+  actorType  String
+  actorId    String
+  telegramId BigInt
+  codeHash   String
+  expiresAt  DateTime
+  attempts   Int       @default(0)
+  consumedAt DateTime?
+  ipAddress  String?
+  createdAt  DateTime  @default(now())
+
+  @@index([actorType, actorId, createdAt])
+  @@index([expiresAt, consumedAt])
+}
+
+model nurses {
+  id                         String                       @id @default(uuid())
+  firstName                  String
+  lastName                   String?
+  phone                      String                       @unique
+  password                   String
+  clinicId                   String
+  createdAt                  DateTime                     @default(now())
+  updatedAt                  DateTime @updatedAt
+  username                   String?                      @unique
+  isActive                   Boolean                      @default(true)
+  passwordChangedAt          DateTime?
+  telegramUserId             String?
+  telegramId                 BigInt?                      @unique
+  clinic_home_visit_requests clinic_home_visit_requests[]
+  clinics                    Clinic                       @relation(fields: [clinicId], references: [id])
+}
+
+model paid_chat_accesses {
+  id        String   @id @default(uuid())
+  doctorId  String
+  userId    String
+  price     Int
+  status    String   @default("ACTIVE")
+  startDate DateTime @default(now())
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  doctors   Doctor   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  users     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([doctorId, userId, status, expiresAt])
+}
+
+model platform_settings {
+  id          String   @id @default(uuid())
+  key         String   @unique
+  value       Float
+  description String?
+  updatedAt   DateTime @updatedAt
+  createdAt   DateTime @default(now())
+}
+
+model prescriptions {
+  id            String       @id @default(uuid())
+  publicToken   String       @unique
+  doctorId      String
+  userId        String
+  clinicId      String
+  appointmentId String?
+  diagnosis     String
+  medications   Json
+  instructions  String?
+  sentAt        DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime @updatedAt
+  code          String       @unique
+  appointments  Appointment? @relation(fields: [appointmentId], references: [id])
+  clinics       Clinic       @relation(fields: [clinicId], references: [id])
+  doctors       Doctor       @relation(fields: [doctorId], references: [id])
+  users         User         @relation(fields: [userId], references: [id])
+
+  @@index([clinicId, createdAt])
+  @@index([doctorId, createdAt])
+  @@index([userId, createdAt])
+}
+
+model subscription_requests {
+  id                  String                    @id @default(uuid())
+  userId              String
+  type                SubscriptionType
+  status              SubscriptionRequestStatus @default(PENDING)
+  doctorId            String?
+  clinicId            String?
+  comment             String?
+  notificationMessage String?
+  confirmationSentAt  DateTime?
+  createdAt           DateTime                  @default(now())
+  updatedAt           DateTime @updatedAt
+  child_profiles      child_profiles[]
+  clinics             Clinic?                   @relation(fields: [clinicId], references: [id])
+  doctors             Doctor?                   @relation(fields: [doctorId], references: [id])
+  users               User                      @relation(fields: [userId], references: [id])
+}
+
+model support_messages {
+  id              String          @id @default(uuid())
+  ticketId        String
+  adminId         String?
+  sender          String
+  message         String
+  createdAt       DateTime        @default(now())
+  mediaType       String?
+  mediaPath       String?
+  mimeType        String?
+  originalName    String?
+  mediaSize       Int?
+  admins          Admin?          @relation(fields: [adminId], references: [id])
+  support_tickets support_tickets @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt])
+}
+
+model support_tickets {
+  id               String                @id @default(uuid())
+  number           Int                   @unique @default(autoincrement())
+  subject          String
+  status           SupportTicketStatus   @default(OPEN)
+  priority         SupportTicketPriority @default(MEDIUM)
+  userId           String?
+  clinicId         String?
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime @updatedAt
+  support_messages support_messages[]
+  clinics          Clinic?               @relation(fields: [clinicId], references: [id])
+  users            User?                 @relation(fields: [userId], references: [id])
+
+  @@index([status, updatedAt])
+}
+
+model user_notifications {
+  id        String    @id @default(uuid())
+  userId    String
+  title     String
+  body      String
+  channel   String    @default("IN_APP")
+  deepLink  String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  users     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+}
+
+enum Language {
+  UZ
+  RU
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum Role {
+  FOUNDER
+  CLINIC_OWNER
+}
+
+enum AppointmentStatus {
+  PENDING
+  ACCEPTED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+  PAYMENT_PENDING
+}
+
+enum BeCoinTransactionType {
+  CASHBACK
+  REFUND
+  MANUAL_CREDIT
+  MANUAL_DEBIT
+  PAYMENT
+  REVERSAL
+  PURCHASE
+}
+
+enum DoctorSubscriptionStatus {
+  ACTIVE
+  PAUSED
+  CANCELLED
+  EXPIRED
+}
+
+enum InsurancePaymentStatus {
+  PENDING
+  PAID
+  CANCELED
+  PREPARED
+  FAILED
+  CANCELLED
+}
+
+enum InsuranceRequestStatus {
+  PENDING
+  CONTACTED
+  APPROVED
+  REJECTED
+  ACTIVE
+  EXPIRED
+  PAYMENT_PENDING
+  APPROVED_BY_ADMIN
+  REJECTED_BY_ADMIN
+  WAITING_MEDICAL_CHECK
+  MEDICAL_CHECK_PASSED
+  MEDICAL_CHECK_FAILED
+  INSURANCE_ACTIVATED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum SubscriptionRequestStatus {
+  PENDING
+  CONTACTED
+  APPROVED
+  REJECTED
+}
+
+enum SubscriptionType {
+  DOCTOR
+  CLINIC
+}
+
+enum SupportTicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum SupportTicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+
+
+/// Bemorning farzandlari (Mini App "Farzandlarim"). Bee's Plus a'zolaridan alohida.
+model UserChild {
+  id         String    @id @default(uuid())
+  userId     String
+  firstName  String
+  lastName   String
+  fatherName String?
+  pnfl       String?
+  birthDate  DateTime? @db.Date
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("user_children")
+}
+
+/// Matnli platforma sozlamalari (masalan, Click kalitlari). platform_settings faqat sonlarni saqlaydi.
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+
+  @@map("app_settings")
 }

@@ -1,8 +1,9 @@
-import { Controller, Get, Post, Put, Patch, Body, Param } from '@nestjs/common';
+import { Controller, Get, Post, Put, Patch, Delete, Body, Param } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateGenderDto } from './dto/update-gender.dto';
+import { CreateChildDto, UpdateLanguageDto } from './dto/user-extra.dto';
 import {
   Actor,
   CurrentActor,
@@ -83,6 +84,56 @@ export class UsersController {
   getMyDiagnoses(@Param('id') id: string, @CurrentActor() actor: Actor) {
     assertSelfUser(actor, id);
     return this.usersService.getMyDiagnoses(id);
+  }
+
+  @Patch(':id/language')
+  @ApiOperation({ summary: 'Tilni o‘zgartirish' })
+  updateLanguage(@Param('id') id: string, @Body() dto: UpdateLanguageDto, @CurrentActor() actor: Actor) {
+    assertSelfUser(actor, id);
+    return this.usersService.updateLanguage(id, dto.language);
+  }
+
+  @Get(':id/notifications')
+  @ApiOperation({ summary: 'Bildirishnomalar' })
+  notifications(@Param('id') id: string, @CurrentActor() actor: Actor) {
+    assertSelfUser(actor, id);
+    return this.usersService.notifications(id);
+  }
+
+  @Patch(':id/notifications/:notificationId/read')
+  @ApiOperation({ summary: 'Bildirishnomani o‘qilgan deb belgilash' })
+  readNotification(@Param('id') id: string, @Param('notificationId') notificationId: string, @CurrentActor() actor: Actor) {
+    assertSelfUser(actor, id);
+    return this.usersService.readNotification(id, notificationId);
+  }
+
+  @Get(':id/bees-plus/status')
+  @ApiOperation({ summary: 'Bee’s Plus obunasi holati' })
+  beesPlusStatus(@Param('id') id: string, @CurrentActor() actor: Actor) {
+    assertSelfUser(actor, id);
+    return this.usersService.beesPlusStatus(id);
+  }
+
+  @Get(':id/children-medical')
+  @ApiOperation({ summary: 'Farzandlar ro‘yxati' })
+  listChildren(@Param('id') id: string, @CurrentActor() actor: Actor) {
+    assertSelfUser(actor, id);
+    return this.usersService.listChildren(id);
+  }
+
+  @RateLimit({ limit: 30, windowSec: 3600, bucket: 'children-write' })
+  @Post(':id/children')
+  @ApiOperation({ summary: 'Farzand qo‘shish' })
+  addChild(@Param('id') id: string, @Body() dto: CreateChildDto, @CurrentActor() actor: Actor) {
+    assertSelfUser(actor, id);
+    return this.usersService.addChild(id, dto);
+  }
+
+  @Delete(':id/children/:childId')
+  @ApiOperation({ summary: 'Farzandni o‘chirish' })
+  removeChild(@Param('id') id: string, @Param('childId') childId: string, @CurrentActor() actor: Actor) {
+    assertSelfUser(actor, id);
+    return this.usersService.removeChild(id, childId);
   }
 
   @Put(':userId/appointments/:appointmentId/cancel')

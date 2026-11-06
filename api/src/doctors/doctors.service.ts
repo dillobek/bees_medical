@@ -1,16 +1,27 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/prisma.service';
+import { BillingService } from '../billing/billing.service';
 
 @Injectable()
 export class DoctorsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly billing: BillingService,
+  ) {}
 
   private readonly publicDoctorSelect = {
     id: true,
     firstName: true,
     lastName: true,
     photo: true,
+    phone: true,
+    workLocation: true,
+    biouz: true,
+    bioru: true,
+    firstVisitPrice: true,
+    followUpPrice: true,
+    isActive: true,
     room: true,
     specialtyId: true,
     experienceYears: true,
@@ -23,6 +34,7 @@ export class DoctorsService {
         nameUz: true,
         nameRu: true,
         address: true,
+        phone: true,
         regionId: true,
       },
     },
@@ -45,6 +57,7 @@ export class DoctorsService {
 
   async findAll() {
     return this.prisma.doctor.findMany({
+      where: { isActive: true },
       select: this.publicDoctorSelect,
       orderBy: [
         { firstName: 'asc' },
@@ -101,12 +114,15 @@ export class DoctorsService {
     const fullDayOff = timeOffs.find((t) => !t.startTime && !t.endTime);
     if (fullDayOff) return [];
 
+    // To'lanmay qolgan Click navbatlari vaqtni band qilib turmasin.
+    await this.billing.releaseStaleClickHolds(doctorId);
+
     // Get existing appointments for this date
     const appointments = await this.prisma.appointment.findMany({
       where: {
         doctorId,
         date: dateObj,
-        status: { in: ['PENDING', 'ACCEPTED'] },
+        status: { in: ['PENDING', 'ACCEPTED', 'PAYMENT_PENDING'] },
       },
     });
 

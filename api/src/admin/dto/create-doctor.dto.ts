@@ -39,6 +39,24 @@ export class CreateDoctorDto {
   @IsOptional()
   room?: string;
 
+  @ApiPropertyOptional({ description: 'Ish joyi / xarita havolasi' })
+  @IsString()
+  @MaxLength(1024)
+  @IsOptional()
+  workLocation?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(4000)
+  @IsOptional()
+  biouz?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(4000)
+  @IsOptional()
+  bioru?: string;
+
   @ApiProperty({ description: 'Specialty ID' })
   @IsString()
   @MaxLength(255)

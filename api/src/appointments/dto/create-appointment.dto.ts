@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, IsOptional, Matches, MaxLength } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, Matches, MaxLength, IsIn, IsArray } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateAppointmentDto {
@@ -46,4 +46,36 @@ export class CreateAppointmentDto {
   @MaxLength(255)
   @IsOptional()
   patientPhone?: string;
+
+  @ApiPropertyOptional({ enum: ['PAY_AT_CLINIC', 'BECOIN', 'CLICK'] })
+  @IsIn(['PAY_AT_CLINIC', 'BECOIN', 'CLICK'])
+  @IsOptional()
+  paymentMethod?: 'PAY_AT_CLINIC' | 'BECOIN' | 'CLICK';
+
+  @ApiPropertyOptional({ enum: ['SELF', 'CHILD', 'FAMILY', 'OTHER'] })
+  @IsIn(['SELF', 'CHILD', 'FAMILY', 'OTHER'])
+  @IsOptional()
+  patientRelation?: 'SELF' | 'CHILD' | 'FAMILY' | 'OTHER';
+
+  @ApiPropertyOptional({ description: 'Farzand ID (user_children)' })
+  @IsString()
+  @MaxLength(64)
+  @IsOptional()
+  childId?: string;
+
+  @ApiPropertyOptional({ example: '12345678901234' })
+  @Matches(/^\d{14}$/, { message: 'JSHSHIR 14 ta raqam bo‘lishi kerak' })
+  @IsOptional()
+  patientPnfl?: string;
+
+  @ApiPropertyOptional({ enum: ['FIRST', 'FOLLOW_UP'] })
+  @IsIn(['FIRST', 'FOLLOW_UP'])
+  @IsOptional()
+  visitType?: 'FIRST' | 'FOLLOW_UP';
+
+  /** Eski klientlar yuboradi — hozircha e'tiborga olinmaydi. */
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  extraServiceIds?: string[];
 }

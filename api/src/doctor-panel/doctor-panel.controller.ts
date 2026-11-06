@@ -20,6 +20,7 @@ import {
   RateLimit,
   Roles,
   VerifyOtpDto,
+  TelegramInitDataDto,
   assertSelfDoctor,
 } from '../common/security';
 import { DoctorScheduleDto, DoctorSettingsDto } from './dto/doctor-settings.dto';
@@ -49,6 +50,23 @@ export class DoctorPanelController {
   @ApiOperation({ summary: 'Doctor login' })
   login(@Body() body: LoginDto) {
     return this.doctorPanelService.login(body.username ?? body.phone ?? '', body.password);
+  }
+
+  @Public()
+  @RateLimit({ limit: 20, windowSec: 15 * 60, bucket: 'doctor-tg-login' })
+  @Post('login/telegram')
+  @ApiOperation({ summary: 'Doctor login inside Telegram Mini App (signed initData)' })
+  loginWithTelegram(@Body() body: TelegramInitDataDto) {
+    return this.doctorPanelService.loginWithTelegram(body.initData);
+  }
+
+  @Roles('USER', 'DOCTOR', 'FOUNDER')
+  @Get('by-telegram/:telegramId')
+  @ApiOperation({ summary: 'Is this Telegram account linked to an active doctor?' })
+  byTelegram(@Param('telegramId') telegramId: string, @CurrentActor() actor: Actor) {
+    // Bemor faqat o'z Telegram ID sini tekshira oladi.
+    if (actor.role === 'USER' && actor.tg !== telegramId) return { doctor: null };
+    return this.doctorPanelService.findActiveByTelegram(telegramId);
   }
 
   @Public()

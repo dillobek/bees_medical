@@ -347,7 +347,7 @@ export default function UserMenu({ user, lang, onLogout, onLanguageChange }: Use
 
   if (view === 'appointments') return (
     <div className={pageClass}>
-      <div className={contentClass}><AppointmentsList user={user} lang={lang} refreshTrigger={refreshTrigger} onBack={goBack} /></div>
+      <div className="animate-telegram-page"><AppointmentsList user={user} lang={lang} refreshTrigger={refreshTrigger} onBack={goBack} /></div>
       <BottomNavigation view={view} setView={(v) => handleNavigate(v, false)} lang={lang} />
     </div>
   );
@@ -361,7 +361,7 @@ export default function UserMenu({ user, lang, onLogout, onLanguageChange }: Use
 
   if (view === 'children') return (
     <div className={pageClass}>
-      <div className={contentClass}><ChildrenPage user={user} lang={lang} onBack={goBack} /></div>
+      <div className="animate-telegram-page"><ChildrenPage user={user} lang={lang} onBack={goBack} /></div>
       <BottomNavigation view={view} setView={(v) => handleNavigate(v, false)} lang={lang} />
     </div>
   );
