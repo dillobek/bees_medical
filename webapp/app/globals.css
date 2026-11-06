@@ -312,7 +312,7 @@ html.dark *::-webkit-scrollbar-thumb {
   --c-primary-100: 254 243 199;
   --c-primary-200: 253 230 138;
   --c-primary-300: 252 211 77;
-  --c-primary-400: 245 184 0;
+  --c-primary-400: 242 194 0;
   --c-primary-500: 233 168 0;
   --c-primary-600: 209 143 0;
   --c-primary-700: 168 103 0;
@@ -607,3 +607,20 @@ html.dark *::-webkit-scrollbar-thumb {
   }
 }
 
+
+/* ── Bee's Medical Mini App dizayn tizimi (honey #f2c200 + graphite #1e1e1e) ── */
+.bm-gold {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='48' viewBox='0 0 28 48'%3E%3Cpath d='M14 0l14 8v16l-14 8-14-8V8zM14 32v16' fill='none' stroke='%231e1e1e' stroke-opacity='.09' stroke-width='1.2'/%3E%3C/svg%3E"),
+    linear-gradient(135deg, #ffe58a 0%, #f2c200 48%, #d9a400 100%);
+}
+.bm-gold-flat { background-image: linear-gradient(135deg, #ffe58a 0%, #f2c200 48%, #d9a400 100%); }
+.bm-gold-text { background-image: linear-gradient(135deg, #ffe58a 0%, #f2c200 48%, #d9a400 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.bm-sheen { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(110deg, transparent 35%, rgba(255,255,255,.55) 50%, transparent 65%); transform: translateX(-120%); animation: bm-sheen 3.6s ease-in-out infinite; }
+@keyframes bm-sheen { 0%, 55% { transform: translateX(-120%); } 100% { transform: translateX(120%); } }
+.bm-drop { animation: bm-drop .7s cubic-bezier(.2,.9,.3,1.2) both; }
+@keyframes bm-drop { from { opacity: 0; transform: translateY(-40px) rotate(-8deg) scale(.9); } to { opacity: 1; transform: rotate(-3deg); } }
+.bm-scroll-x { scrollbar-width: none; -webkit-overflow-scrolling: touch; scroll-snap-type: x mandatory; }
+.bm-scroll-x::-webkit-scrollbar { display: none; }
+.bm-scroll-x > * { scroll-snap-align: start; }
+@media (prefers-reduced-motion: reduce) { .bm-sheen { display: none; } .bm-drop { animation: none; transform: rotate(-3deg); } }

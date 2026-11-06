@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Bell, ChevronRight, Coins, FileText, Globe2, Headphones, LogOut, MessageCircle, Phone, Stethoscope, Sun, User } from 'lucide-react';
+import { ArrowLeftRight, Bell, ChevronRight, Coins, FileText, Globe2, Headphones, LogOut, MessageCircle, Phone, Stethoscope, Sun, User } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 interface ProfilePageProps {
@@ -13,9 +13,11 @@ interface ProfilePageProps {
   onLanguageChange: (language: 'UZ' | 'RU') => Promise<void>;
   theme: 'light' | 'dark';
   onThemeChange: (theme: 'light' | 'dark') => void;
+  linkedDoctor?: any;
+  onOpenDoctorPanel?: () => void;
 }
 
-export default function ProfilePage({ user, lang, beesPlusActive, onLogout, onNavigate, onLanguageChange, theme, onThemeChange }: ProfilePageProps) {
+export default function ProfilePage({ user, lang, beesPlusActive, onLogout, onNavigate, onLanguageChange, theme, onThemeChange, linkedDoctor, onOpenDoctorPanel }: ProfilePageProps) {
   const [saving, setSaving] = useState(false);
   const [push, setPush] = useState(true);
   const [chat, setChat] = useState(true);
@@ -60,6 +62,17 @@ export default function ProfilePage({ user, lang, beesPlusActive, onLogout, onNa
         </button>
         {detailsOpen && <div className="border-t border-slate-100 px-4 py-3 dark:border-slate-700"><InfoRow icon={User} label={text.fullName} value={name} /><InfoRow icon={Phone} label={text.phone} value={user.phone || text.notEntered} /><InfoRow icon={Globe2} label={text.language} value={lang === 'UZ' ? text.uzbek : text.russian} /></div>}
       </section>
+
+      {linkedDoctor && onOpenDoctorPanel && (
+        <button type="button" onClick={onOpenDoctorPanel} className="flex w-full items-center gap-3 rounded-[22px_22px_22px_6px] bg-[#1e1e1e] p-4 text-left text-white active:scale-[.99]">
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-[16px_16px_16px_4px] bg-primary-400 text-[#1e1e1e]"><Stethoscope className="h-6 w-6" /></span>
+          <span className="min-w-0 flex-1">
+            <b className="block text-[16px] font-semibold">{lang === 'RU' ? 'Перейти в панель врача' : "Shifokor paneliga o'tish"}</b>
+            <span className="block truncate text-[13px] text-[#bdbdb6]">{[linkedDoctor.specialty?.nameUz, linkedDoctor.clinic?.nameUz].filter(Boolean).join(' · ') || (lang === 'RU' ? 'Ваш кабинет врача' : 'Shifokor kabinetingiz')}</span>
+          </span>
+          <ArrowLeftRight className="h-5 w-5 text-primary-400" />
+        </button>
+      )}
 
       <SettingsGroup title={text.account}>
         <SettingsRow icon={Coins} color="amber" label={text.wallet} onClick={() => onNavigate?.('becoin')} />

@@ -1,14 +1,12 @@
 import type { Metadata } from 'next';
-import { Plus_Jakarta_Sans } from 'next/font/google';
+import { Jost } from 'next/font/google';
 import { Toaster } from 'react-hot-toast';
 import './globals.css';
 
-// A single premium, geometric sans across the whole app instead of the
-// system-font default — this alone lifts the perceived quality of every
-// screen that already uses Tailwind's font-sans utility.
-const premiumFont = Plus_Jakarta_Sans({
-  subsets: ['latin', 'cyrillic-ext'],
-  weight: ['400', '500', '600', '700', '800'],
+// Bee's Medical brend shrifti — logotip va landing bilan bir xil (Jost).
+const premiumFont = Jost({
+  subsets: ['latin', 'cyrillic'],
+  weight: ['400', '500', '600', '700'],
   variable: '--font-premium',
   display: 'swap',
 });

@@ -22,6 +22,7 @@ import PrescriptionsTab from "./components/PrescriptionsTab";
 import JarvisTab from "./components/JarvisTab";
 import PaidServicesTab from "./components/PaidServicesTab";
 import MedicalHistoryTab from "./components/MedicalHistoryTab";
+import MobileDoctorShell from "./MobileDoctorShell";
 
 type DTab = "appointments" | "medicalHistory" | "jarvis" | "prescriptions" | "questions" | "consultations" | "subscriptions" | "paidServices" | "addPatient" | "schedule" | "timeoff" | "settings";
 
@@ -154,6 +155,21 @@ export default function DoctorPage({ domainHint, onBackToUser, telegramOnly = fa
   ];
   const allKeys = groups.flatMap((group) => group.items.map((item) => item.key));
   const activeTab: DTab = allKeys.includes(tab) ? tab : "appointments";
+
+  // Telegram Mini App ichida — mobil qobiq (Bugun · Muloqot · Jadval · Ko'proq).
+  if (telegramOnly) {
+    return (
+      <MobileDoctorShell
+        doctor={doctorUser}
+        tab={activeTab}
+        onTab={changeTab}
+        onBackToUser={openUserWebapp}
+        onLogout={clearDoctor}
+        paidChatEnabled={Boolean(doctorUser.paidChatEnabled)}
+        subscriptionsEnabled={Boolean(personalSubscriptionsEnabled)}
+      />
+    );
+  }
   const doctorName = `${doctorUser.firstName || ""} ${doctorUser.lastName || ""}`.trim() || "Shifokor";
 
   return (

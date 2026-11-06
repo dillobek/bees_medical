@@ -29,14 +29,14 @@
 import { useState, useEffect, useCallback } from 'react';
 import Image from 'next/image';
 import dynamic from 'next/dynamic';
-import { Bell, Grid2X2, Home, MessageCircle, Search, SlidersHorizontal, Stethoscope, User, X } from 'lucide-react';
+import { Bell, CalendarDays, Home, MessageCircle, Search, SlidersHorizontal, Stethoscope, User, X } from 'lucide-react';
 import ConceptHome from './ConceptHome';
 import BookingFlow from './BookingFlow';
 import ProfilePage from './ProfilePage';
 import AppointmentsList from './AppointmentsList';
 import DiagnosesList from './DiagnosesList';
 import ChildrenPage from './ChildrenPage';
-import SubscriptionModal from './SubscriptionModal';
+import BeesPlusPage from './BeesPlusPage';
 import { getActiveDoctorByTelegramId, getClinicDetail, getUserBeesPlusStatus, getUserDiagnoses, getUserNotifications, readUserNotification } from '../../../lib/api';
 import BeCoinWallet from './BeCoinWallet';
 import SupportCenter from './SupportCenter';
@@ -51,7 +51,7 @@ const DoctorWorkspace = dynamic(() => import('../../../features/doctor/DoctorWor
   loading: () => <div className="min-h-[var(--tg-viewport-height,100dvh)] bg-[#f2f2f2]" />,
 });
 
-type MenuView = 'home' | 'doctors' | 'services' | 'clinicportal' | 'paidchat' | 'doctorsubscription' | 'booking' | 'profile' | 'appointments' | 'diagnoses' | 'children' | 'becoin' | 'support' | 'doctorpanel';
+type MenuView = 'home' | 'beesplus' | 'doctors' | 'services' | 'clinicportal' | 'paidchat' | 'doctorsubscription' | 'booking' | 'profile' | 'appointments' | 'diagnoses' | 'children' | 'becoin' | 'support' | 'doctorpanel';
 
 const SEEN_KEY = (userId: string) => `seen_diagnoses_${userId}`;
 
@@ -75,7 +75,7 @@ export default function UserMenu({ user, lang, onLogout, onLanguageChange }: Use
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [bookingPreset, setBookingPreset] = useState<any>(null);
-  const [showSubscription, setShowSubscription] = useState(false);
+  const [initialSpecialty, setInitialSpecialty] = useState('');
   const [newDiagnosesCount, setNewDiagnosesCount] = useState(0);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -122,6 +122,7 @@ export default function UserMenu({ user, lang, onLogout, onLanguageChange }: Use
     const requestedView = new URLSearchParams(window.location.search).get('view');
     if (requestedView === 'becoin') setView('becoin');
     if (requestedView === 'doctors') setView('doctors');
+    if (requestedView === 'beesplus') setView('beesplus');
   }, []);
 
   const changeTheme = (next: 'light' | 'dark') => {
@@ -150,7 +151,7 @@ export default function UserMenu({ user, lang, onLogout, onLanguageChange }: Use
     getUserBeesPlusStatus(user.id)
       .then(({ data }) => setBeesPlusActive(Boolean(data?.active)))
       .catch(() => setBeesPlusActive(false));
-  }, [user.id, showSubscription]);
+  }, [user.id, view]);
 
   const checkNewDiagnoses = useCallback(async () => {
     try {
@@ -191,13 +192,14 @@ export default function UserMenu({ user, lang, onLogout, onLanguageChange }: Use
       setView('clinicportal');
       return;
     }
-    if (newView === 'beesplus') {
-      setShowSubscription(true);
+    if (newView === 'beesplus' && clinicId) {
+      setView('clinicportal');
       return;
     }
     if (newView !== view) setReturnView(rememberCurrent ? view : (clinicId ? 'clinicportal' : 'home'));
     setView(newView as MenuView);
     if (newView !== 'booking') setBookingPreset(null);
+    if (newView !== 'doctors') setInitialSpecialty('');
     if (newView === 'home' || newView === 'appointments') triggerRefresh();
     if (newView === 'diagnoses') markDiagnosesAsSeen();
   };
@@ -205,9 +207,11 @@ export default function UserMenu({ user, lang, onLogout, onLanguageChange }: Use
   // Sync Telegram's native BackButton with our own view stack.
   useEffect(() => {
     const tg = getTg();
+    // Shifokor paneli Telegram BackButton'ni o'zi boshqaradi (MobileDoctorShell).
+    if (view === 'doctorpanel') return;
     if (tg && view !== 'home') {
       tg.BackButton.show();
-      const handler = () => view === 'doctorpanel' ? setView('profile') : goBack();
+      const handler = () => goBack();
       tg.BackButton.onClick(handler);
       return () => {
         tg.BackButton.offClick(handler);
@@ -234,6 +238,16 @@ export default function UserMenu({ user, lang, onLogout, onLanguageChange }: Use
   const pageClass = 'min-h-[var(--tg-viewport-height,100dvh)] overflow-x-hidden bg-white text-slate-950 dark:bg-slate-950 dark:text-slate-100 pb-[calc(5rem+env(safe-area-inset-bottom))]';
   const contentClass = 'animate-telegram-page p-4';
 
+  if (view === 'beesplus') return (
+    <BeesPlusPage
+      user={user}
+      lang={lang}
+      onBack={goBack}
+      onOpenDoctorSubscription={() => handleNavigate('doctorsubscription')}
+      onOpenSupport={() => handleNavigate('support')}
+    />
+  );
+
   if (view === 'doctors') return (
     <div className={pageClass}>
       <header className="sticky top-0 z-10 bg-white/95 backdrop-blur-xl dark:bg-slate-950/95">
@@ -247,6 +261,8 @@ export default function UserMenu({ user, lang, onLogout, onLanguageChange }: Use
       </header>
       <div className={contentClass}>
         <DoctorsDirectory
+          key={initialSpecialty || 'all'}
+          initialSpecialtyId={initialSpecialty}
           lang={lang}
           filtersOpen={doctorFiltersOpen}
           onFiltersOpenChange={setDoctorFiltersOpen}
@@ -354,7 +370,7 @@ export default function UserMenu({ user, lang, onLogout, onLanguageChange }: Use
         </button>
       </header>
       <div className={contentClass}>
-        <ProfilePage user={user} lang={lang} beesPlusActive={beesPlusActive} theme={theme} onThemeChange={changeTheme} onLogout={onLogout} onNavigate={handleNavigate} onLanguageChange={onLanguageChange} />
+        <ProfilePage user={user} lang={lang} beesPlusActive={beesPlusActive} linkedDoctor={linkedDoctor} onOpenDoctorPanel={openDoctorPanel} theme={theme} onThemeChange={changeTheme} onLogout={onLogout} onNavigate={handleNavigate} onLanguageChange={onLanguageChange} />
       </div>
       <BottomNavigation view={view} setView={(v) => handleNavigate(v, false)} lang={lang} />
     </div>
@@ -375,37 +391,22 @@ export default function UserMenu({ user, lang, onLogout, onLanguageChange }: Use
   );
 
   // Default: home screen.
+  const hasUnread = notifications.some((n) => !n.readAt);
   return (
     <div className={pageClass}>
-      <header className="sticky top-0 z-10 bg-white/95 backdrop-blur-xl dark:bg-slate-950/95">
-        <div className="mx-auto flex max-w-md items-center px-5 pb-3 pt-5">
-          <div className="flex flex-1 items-center">
-            <BrandLogo src={clinicBrand?.logoUrl} alt={clinicBrand?.nameUz} />
-          </div>
-          <button type="button" onClick={() => handleNavigate('doctors')} aria-label="Qidirish" className="grid h-10 w-10 place-items-center rounded-full bg-slate-50 text-slate-800 transition active:scale-95 dark:bg-slate-900 dark:text-slate-100">
-            <Search className="h-5 w-5 stroke-[2]" />
-          </button>
-          {linkedDoctor && <button type="button" onClick={openDoctorPanel} aria-label="Shifokor boshqaruvi" className="ml-2 grid h-10 w-10 shrink-0 place-items-center rounded-full bg-slate-50 text-slate-700 transition active:scale-95 dark:bg-slate-900 dark:text-slate-200">
-            <Stethoscope className="h-5 w-5 stroke-[1.8]" />
-          </button>}
-          <button type="button" onClick={() => setShowNotifications(true)} className="relative ml-2 grid h-10 w-10 shrink-0 place-items-center rounded-full bg-slate-50 text-slate-700 transition active:scale-95 dark:bg-slate-900 dark:text-slate-200">
-            <Bell className="h-5 w-5 stroke-[1.8]" />
-            {notifications.some((n) => !n.readAt) && (
-              <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-primary-400 ring-2 ring-white dark:ring-slate-950" />
-            )}
-          </button>
-        </div>
-      </header>
-
       <ConceptHome
         user={user}
         lang={lang}
         onNavigate={handleNavigate}
         onDoctorSelect={(doctor) => { setBookingPreset({ clinic: doctor.clinic, specialty: doctor.specialty, doctor }); handleNavigate('booking'); }}
+        onSpecialtySelect={(id) => { handleNavigate('doctors'); setInitialSpecialty(id); }}
+        onOpenNotifications={() => setShowNotifications(true)}
+        onOpenDoctorPanel={linkedDoctor ? openDoctorPanel : undefined}
+        hasUnread={hasUnread}
+        beesPlusActive={beesPlusActive}
         refreshTrigger={refreshTrigger}
       />
 
-      {showSubscription && <SubscriptionModal user={user} lang={lang} onClose={() => setShowSubscription(false)} />}
       {showNotifications && (
         <NotificationsSheet
           notifications={notifications}
@@ -495,16 +496,17 @@ function NotificationsSheet({
 function BottomNavigation({ view, setView, lang }: { view: MenuView; setView: (v: MenuView) => void; lang: 'UZ' | 'RU' }) {
   const clinicMode = typeof window !== 'undefined' && Boolean(new URLSearchParams(window.location.search).get('clinicId'));
   const items = [
-    { key: 'home' as MenuView, icon: Home, uz: 'Bosh sahifa', ru: 'Главная' },
-    { key: 'services' as MenuView, icon: Grid2X2, uz: 'Xizmatlar', ru: 'Услуги' },
+    { key: 'home' as MenuView, icon: Home, uz: 'Asosiy', ru: 'Главная' },
     { key: 'doctors' as MenuView, icon: Stethoscope, uz: 'Shifokorlar', ru: 'Врачи' },
-    { key: 'paidchat' as MenuView, icon: MessageCircle, uz: 'Shaxsiy', ru: 'Личный' },
+    { key: 'appointments' as MenuView, icon: CalendarDays, uz: 'Navbatlar', ru: 'Записи' },
+    { key: 'paidchat' as MenuView, icon: MessageCircle, uz: 'Chat', ru: 'Чат' },
     { key: 'profile' as MenuView, icon: User, uz: 'Profil', ru: 'Профиль' },
   ];
   const visibleItems = clinicMode ? items.filter((item) => item.key !== 'paidchat') : items;
   const activeKey: MenuView = view === 'booking' ? 'doctors'
-    : view === 'clinicportal' ? 'home'
-    : ['appointments', 'diagnoses', 'children', 'support', 'becoin'].includes(view) ? 'profile'
+    : view === 'clinicportal' || view === 'services' ? 'home'
+    : view === 'doctorsubscription' ? 'paidchat'
+    : ['diagnoses', 'children', 'support', 'becoin'].includes(view) ? 'profile'
     : view;
 
   const navigate = (key: MenuView) => {
@@ -516,9 +518,9 @@ function BottomNavigation({ view, setView, lang }: { view: MenuView; setView: (v
   return (
     <nav
       aria-label={lang === 'UZ' ? 'Asosiy menyu' : 'Главное меню'}
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_30px_rgba(15,23,42,0.06)] backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/95"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-[#ebeae5] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/95"
     >
-      <div className={`mx-auto grid h-[68px] w-full max-w-md ${clinicMode ? 'grid-cols-4' : 'grid-cols-5'} items-stretch px-1`}>
+      <div className={`mx-auto grid w-full max-w-md ${clinicMode ? 'grid-cols-4' : 'grid-cols-5'} px-1.5 pb-1.5 pt-2`}>
         {visibleItems.map(({ key, icon: Icon, uz, ru }) => {
           const active = activeKey === key;
           return (
@@ -527,15 +529,12 @@ function BottomNavigation({ view, setView, lang }: { view: MenuView; setView: (v
               type="button"
               aria-current={active ? 'page' : undefined}
               onClick={() => navigate(key)}
-              className={`group relative flex min-w-0 touch-manipulation flex-col items-center justify-center gap-0.5 overflow-hidden rounded-2xl px-0.5 outline-none transition-all duration-200 active:scale-[0.96] ${
-                active ? 'text-slate-950' : 'text-slate-400 hover:text-slate-600'
-              }`}
+              className={`flex min-h-12 min-w-0 touch-manipulation flex-col items-center gap-0.5 text-[11px] font-medium transition active:scale-95 ${active ? 'text-[#1e1e1e] dark:text-white' : 'text-[#66665f] dark:text-slate-400'}`}
             >
-              {active && <span className="absolute inset-x-2 top-1.5 h-9 rounded-xl bg-[#fff7df] dark:bg-[#f7b500]/15" aria-hidden="true" />}
-              <span className="relative z-10"><Icon className={`h-[22px] w-[22px] ${active ? 'stroke-[2.3] text-[#f7b500]' : 'stroke-[1.7]'}`} /></span>
-              <span className={`relative z-10 w-full truncate text-center text-[10px] leading-4 ${active ? 'font-semibold text-[#f7b500]' : 'font-medium'}`}>
-                {lang === 'UZ' ? uz : ru}
+              <span className={`grid h-[30px] w-[52px] place-items-center rounded-[15px] transition-colors ${active ? 'bg-primary-400 text-[#1e1e1e]' : ''}`}>
+                <Icon className={`h-[22px] w-[22px] ${active ? 'stroke-[2.1]' : 'stroke-[1.9]'}`} />
               </span>
+              <span className="w-full truncate text-center">{lang === 'UZ' ? uz : ru}</span>
             </button>
           );
         })}

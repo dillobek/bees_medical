@@ -12,8 +12,9 @@ import { getClinicWebappOverview, getPublicDoctors, getPublicRegions } from '../
 
 type FilterOption = { id: string; label: string };
 
-export default function DoctorsDirectory({ lang, onBook, filtersOpen: controlledFiltersOpen, onFiltersOpenChange, searchFocusSignal = 0 }: {
+export default function DoctorsDirectory({ lang, onBook, filtersOpen: controlledFiltersOpen, onFiltersOpenChange, searchFocusSignal = 0, initialSpecialtyId }: {
   lang: 'UZ' | 'RU';
+  initialSpecialtyId?: string;
   onBook: (doctor: any) => void;
   filtersOpen?: boolean;
   onFiltersOpenChange?: (open: boolean) => void;
@@ -22,7 +23,7 @@ export default function DoctorsDirectory({ lang, onBook, filtersOpen: controlled
   const [doctors, setDoctors] = useState<any[]>([]);
   const [regions, setRegions] = useState<any[]>([]);
   const [query, setQuery] = useState(() => typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('query') || '');
-  const [specialtyId, setSpecialtyId] = useState(() => typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('specialtyId') || '');
+  const [specialtyId, setSpecialtyId] = useState(() => initialSpecialtyId || (typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('specialtyId') || ''));
   const [clinicId, setClinicId] = useState(() => typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('clinicId') || '');
   const scopedClinicId = typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('clinicId') || '';
   const [regionId, setRegionId] = useState('');
