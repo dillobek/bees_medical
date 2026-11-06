@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 import { getPublicDoctors, getUserAppointments } from '../../../lib/api';
 import { formatDayMonth } from '../../../lib/uzDate';
-import DoctorAvatar from '../../../components/DoctorAvatar';
 
 type Lang = 'UZ' | 'RU';
 
@@ -225,9 +224,14 @@ export default function ConceptHome({
         {doctors.length ? (
           <div className="bm-scroll-x -mx-5 flex gap-3 overflow-x-auto px-5 pb-1 [scroll-padding:0_20px]">
             {doctors.slice(0, 12).map((doctor, i) => {
+              const photoUrl = doctor.photoUrl || doctor.photo;
+              const initials = `${doctor.firstName?.[0] || ''}${doctor.lastName?.[0] || ''}`;
+              const tone = ['bg-primary-400 text-[#1e1e1e]', 'bg-[#1e1e1e] text-primary-400', 'bg-white text-[#1e1e1e] dark:bg-slate-800 dark:text-white'][i % 3];
               return (
                 <button key={doctor.id} type="button" onClick={() => onDoctorSelect(doctor)} className="w-[148px] shrink-0 rounded-[22px_22px_22px_6px] bg-[#f4f4f1] p-3 text-left active:scale-[.98] dark:bg-slate-900">
-                  <DoctorAvatar doctor={doctor} index={i} className="h-[104px] w-full !rounded-[16px_16px_16px_4px]" text="text-3xl" />
+                  <span className={`grid h-[104px] w-full place-items-center overflow-hidden rounded-[16px_16px_16px_4px] text-3xl font-bold ${tone}`}>
+                    {photoUrl ? <img src={photoUrl} alt="" className="h-full w-full object-cover" /> : initials || <Stethoscope className="h-8 w-8" />}
+                  </span>
                   <b className="mt-2.5 block truncate text-[15px] font-semibold leading-tight">{doctor.lastName} {doctor.firstName}</b>
                   <span className="block truncate text-[13px] text-[#66665f] dark:text-slate-400">{lang === 'RU' ? doctor.specialty?.nameRu || doctor.specialty?.nameUz : doctor.specialty?.nameUz}</span>
                 </button>

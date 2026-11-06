@@ -36,9 +36,8 @@ import CrmNotificationsSection from "./components/CrmNotificationsSection";
 import CrmNotificationBell from "./components/CrmNotificationBell";
 import HomeVisitsSection from "./components/HomeVisitsSection";
 import ClinicAuditSection from "./components/ClinicAuditSection";
-import ClickSettingsSection from "./components/ClickSettingsSection";
 
-type FounderTab = "founder-dashboard" | "crm-notifications" | "prescriptions" | "engagement" | "paid-chat" | "clinics" | "clinic-bots" | "crm-accounts" | "users" | "doctors" | "specialties" | "patient-search" | "becoin" | "payments" | "click-settings" | "support" | "audit";
+type FounderTab = "founder-dashboard" | "crm-notifications" | "prescriptions" | "engagement" | "paid-chat" | "clinics" | "clinic-bots" | "crm-accounts" | "users" | "doctors" | "specialties" | "patient-search" | "becoin" | "payments" | "support" | "audit";
 type OwnerTab = "dashboard" | "accounting" | "accountants" | "cashiers" | "prescriptions" | "doctors" | "nurses" | "staff" | "appointments" | "online-appointments" | "offline-appointments" | "home-visits" | "patients" | "laboratory" | "clinic-audit" | "bot-integration" | "website-integration" | "social-media" | "settings";
 type Tab = FounderTab | OwnerTab;
 
@@ -146,7 +145,6 @@ export default function AdminPage({ loginMode = "all", domainHint }: AdminPagePr
       {isFounder && activeTab === "patient-search" && <PatientSearchSection />}
       {isFounder && activeTab === "becoin" && <div className="space-y-4"><CashbackSettings /><BeCoinSection /></div>}
       {isFounder && activeTab === "payments" && <PaymentsSection />}
-      {isFounder && activeTab === "click-settings" && <ClickSettingsSection />}
       {isFounder && activeTab === "support" && <SupportSection />}
       {isFounder && activeTab === "audit" && <AuditSection />}
 
@@ -192,7 +190,6 @@ const founderGroups: PanelNavGroup<Tab>[] = [
   { label: "Moliya", icon: Wallet, items: [
     { key: "payments", label: "To‘lovlar", icon: CreditCard, description: "To‘lovlar, qaytarishlar va provayder holatlari." },
     { key: "becoin", label: "BeCoin", icon: Coins, description: "Cashback qoidasi va BeCoin tranzaksiyalari tarixi." },
-    { key: "click-settings", label: "Click sozlamalari", icon: Plug, description: "Click to‘lov tizimi kalitlari va kabinet manzillari." },
     { key: "paid-chat", label: "Pullik chat arizalari", icon: MessageCircle, description: "Obuna arizalari, faol shifokorlar va daromad ulushlari." },
   ] },
   { label: "Kontent va aloqa", icon: Megaphone, items: [

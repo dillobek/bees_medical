@@ -6,7 +6,6 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../common/prisma.service';
 import { LoginOtpService } from '../common/login-otp.service';
-import { BillingService } from '../billing/billing.service';
 import { CreateManualAppointmentDto } from './dto/create-manual-appointment.dto';
 import { CreateTimeoffDto } from './dto/create-timeoff.dto';
 import { UpdateAppointmentStatusDto } from './dto/update-appointment-status.dto';
@@ -22,7 +21,6 @@ export class DoctorPanelService {
     private readonly otp: LoginOtpService,
     private readonly tokens: TokenService,
     private readonly attempts: LoginAttemptsService,
-    private readonly billing: BillingService,
   ) {}
 
   // ─── Auth ───────────────────────────────────────────
@@ -155,9 +153,6 @@ export class DoctorPanelService {
       });
     }
 
-    if (dto.status === 'CANCELLED') {
-      await this.billing.cancelAppointment(appointmentId);
-    }
     const updateData: any = { status: dto.status };
     if (dto.finalPrice !== undefined && dto.finalPrice !== null) {
       updateData.finalPrice = dto.finalPrice;
@@ -176,9 +171,11 @@ export class DoctorPanelService {
     });
     if (!appointment) throw new NotFoundException('Appointment not found');
 
-    // Oldindan to'langan bo'lsa — bemorning BeCoin hamyoniga qaytariladi.
-    await this.billing.cancelAppointment(appointmentId);
-    return this.prisma.appointment.findUniqueOrThrow({ where: { id: appointmentId }, include: { user: true } });
+    return this.prisma.appointment.update({
+      where: { id: appointmentId },
+      data: { status: 'CANCELLED' },
+      include: { user: true },
+    });
   }
 
   // ─── Manual Appointment (Doctor adds patient) ───────

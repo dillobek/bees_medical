@@ -12,15 +12,13 @@ import { InputHTMLAttributes, useCallback, useEffect, useMemo, useState } from '
 import { ArrowRight, Check, ChevronLeft, Clock, Coins, CreditCard, Plus, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
-  createClickDoctorSubscriptionPayment, getDoctorSubscriptionOfferings, getMyDoctorSubscriptions,
-  payDoctorSubscriptionWithBeCoin, subscribeToDoctor,
   createClickInsurancePayment, getInsurancePlans, getMyInsurancePaymentHistory, getMyInsurancePurchases,
   payInsurancePurchaseWithBeCoin, purchaseInsurancePlan,
 } from '../../../lib/api';
 import { HexIcon } from './ConceptHome';
 
 type Lang = 'UZ' | 'RU';
-type Step = 'intro' | 'plan' | 'holder' | 'members' | 'payment' | 'success' | 'mine' | 'docpay' | 'docdone';
+type Step = 'intro' | 'plan' | 'holder' | 'members' | 'payment' | 'success' | 'mine';
 type PayMethod = 'click' | 'becoin' | 'clinic';
 interface ChildForm { id: string; firstName: string; lastName: string; pnfl: string }
 interface InsurancePlan {
@@ -68,13 +66,6 @@ export default function BeesPlusPage({ user, lang, onBack, onOpenDoctorSubscript
   const [method, setMethod] = useState<PayMethod>('click');
   const [paidWith, setPaidWith] = useState<PayMethod>('click');
   const [loading, setLoading] = useState(false);
-  // Shaxsiy shifokor obunasi
-  const [docOffers, setDocOffers] = useState<any[]>([]);
-  const [docSubs, setDocSubs] = useState<any[]>([]);
-  const [docLoading, setDocLoading] = useState(true);
-  const [pickedDoc, setPickedDoc] = useState<any>(null);
-  const [docPayment, setDocPayment] = useState<{ subscriptionId: string; paymentId?: string; amount: number } | null>(null);
-  const [docMethod, setDocMethod] = useState<'click' | 'becoin'>('click');
 
   const persons = children.length + (includeHolder ? 1 : 0);
   const price = plan?.pricePerPerson ?? plans[0]?.pricePerPerson ?? DEFAULT_PRICE;
@@ -109,63 +100,6 @@ export default function BeesPlusPage({ user, lang, onBack, onOpenDoctorSubscript
   }, [loadMine, loadHistory]);
 
   useEffect(() => { window.scrollTo({ top: 0 }); }, [step]);
-
-  const loadDoctorOffers = useCallback(async () => {
-    setDocLoading(true);
-    const [offers, mine] = await Promise.allSettled([getDoctorSubscriptionOfferings(user.id), getMyDoctorSubscriptions(user.id)]);
-    // Faqat ruxsat berilgan (narxi belgilangan) shifokorlar ko'rsatiladi.
-    const list = offers.status === 'fulfilled' ? (offers.value.data || []).filter((d: any) => Number(d.effectiveSubscriptionPrice || d.subscriptionPrice || 0) > 0) : [];
-    setDocOffers(list);
-    setDocSubs(mine.status === 'fulfilled' ? mine.value.data || [] : []);
-    setPickedDoc((prev: any) => prev && list.find((d: any) => d.id === prev.id) ? prev : list.find((d: any) => !d.hasActiveSubscription) || list[0] || null);
-    setDocLoading(false);
-  }, [user.id]);
-
-  useEffect(() => { void loadDoctorOffers(); }, [loadDoctorOffers]);
-
-  const docPrice = (d: any) => Number(d?.effectiveSubscriptionPrice || d?.subscriptionPrice || 0);
-
-  const subscribeDoctor = async () => {
-    if (!pickedDoc) return;
-    const existing = docSubs.find((s: any) => (s.doctorId || s.doctor?.id) === pickedDoc.id);
-    if (existing) {
-      const pending = (existing.payments || []).find((p: any) => p.status !== 'PAID');
-      if (!pending) { toast.success(tr(lang, 'Bu shifokorga obunangiz faol', 'Подписка на этого врача активна'), { id: 'doc-sub' }); return; }
-      setDocPayment({ subscriptionId: existing.id, paymentId: pending.id, amount: pending.amount });
-      setStep('docpay');
-      return;
-    }
-    setLoading(true);
-    try {
-      const { data } = await subscribeToDoctor(pickedDoc.id, user.id);
-      const pending = data?.payments?.find?.((p: any) => p.status !== 'PAID');
-      setDocPayment({ subscriptionId: data.id, paymentId: pending?.id, amount: pending?.amount ?? docPrice(pickedDoc) });
-      setStep('docpay');
-      void loadDoctorOffers();
-    } catch (error: any) {
-      toast.error(error?.response?.data?.message || tr(lang, 'Obuna ochilmadi', 'Не удалось оформить подписку'), { id: 'doc-sub' });
-    } finally { setLoading(false); }
-  };
-
-  const payDoctor = async () => {
-    if (!docPayment) return;
-    setLoading(true);
-    try {
-      if (docMethod === 'becoin') {
-        await payDoctorSubscriptionWithBeCoin(docPayment.subscriptionId, user.id);
-        setStep('docdone');
-        void loadDoctorOffers();
-      } else {
-        const { data } = await createClickDoctorSubscriptionPayment({ subscriptionId: docPayment.subscriptionId, paymentId: docPayment.paymentId, returnUrl: window.location.href });
-        const url = data?.data?.paymentUrl;
-        if (!url) throw new Error('Click payment url not found');
-        window.location.href = url;
-        return;
-      }
-    } catch (error: any) {
-      toast.error(error?.response?.data?.message || tr(lang, "To'lov amalga oshmadi", 'Оплата не прошла'), { id: 'doc-pay' });
-    } finally { setLoading(false); }
-  };
 
   const pickPlan = (p: InsurancePlan) => {
     setPlan(p);
@@ -257,7 +191,7 @@ export default function BeesPlusPage({ user, lang, onBack, onOpenDoctorSubscript
   };
 
   const back = () => {
-    const prev: Partial<Record<Step, Step>> = { docpay: 'intro', docdone: 'intro', plan: 'intro', holder: plans.length > 1 ? 'plan' : 'intro', members: 'holder', payment: 'members', mine: 'intro', success: 'intro' };
+    const prev: Partial<Record<Step, Step>> = { plan: 'intro', holder: plans.length > 1 ? 'plan' : 'intro', members: 'holder', payment: 'members', mine: 'intro', success: 'intro' };
     const target = prev[step];
     if (target) setStep(target); else onBack();
   };
@@ -267,7 +201,6 @@ export default function BeesPlusPage({ user, lang, onBack, onOpenDoctorSubscript
     holder: tr(lang, 'Ariza beruvchi', 'Заявитель'),
     members: tr(lang, 'Kimlar kiradi?', 'Кто входит?'),
     payment: tr(lang, "To'lov", 'Оплата'),
-    docpay: tr(lang, "To'lov", 'Оплата'),
     mine: tr(lang, 'Mening obunam', 'Моя подписка'),
   };
   const progress = ['holder', 'members', 'payment'].indexOf(step);
@@ -276,7 +209,7 @@ export default function BeesPlusPage({ user, lang, onBack, onOpenDoctorSubscript
     <div className="relative min-h-[var(--tg-viewport-height,100dvh)] overflow-x-hidden bg-[#0f0f0e] pb-[calc(9rem+env(safe-area-inset-bottom))] text-[#f6f5f0]">
       <span aria-hidden className="pointer-events-none absolute left-1/2 top-24 h-[420px] w-[420px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(242,194,0,.26),transparent)]" />
 
-      {step !== 'success' && step !== 'docdone' && (
+      {step !== 'success' && (
         <header className="relative mx-auto flex max-w-md items-center gap-3 px-5 pt-4">
           <button type="button" onClick={back} aria-label={tr(lang, 'Orqaga', 'Назад')} className="grid h-11 w-11 shrink-0 place-items-center rounded-[14px] bg-white/[.08] active:scale-95"><ChevronLeft className="h-5 w-5" /></button>
           {stepTitle[step] ? <h1 className="flex-1 text-[22px] font-bold tracking-[-0.02em]">{stepTitle[step]}</h1> : (
@@ -304,7 +237,7 @@ export default function BeesPlusPage({ user, lang, onBack, onOpenDoctorSubscript
               leftLabel={activeApp ? tr(lang, 'Holat', 'Статус') : tr(lang, "A'zo", 'Участник')}
               left={activeApp ? tr(lang, 'Faol', 'Активна') : [user.firstName, user.lastName].filter(Boolean).join(' ') || "Bee's Medical"}
               rightLabel={tr(lang, 'Oyiga', 'В месяц')}
-              right={tab === 'family' ? money(price) : pickedDoc ? money(docPrice(pickedDoc)) : '—'}
+              right={tab === 'family' ? money(price) : '—'}
             />
 
             {activeApp && (
@@ -339,32 +272,14 @@ export default function BeesPlusPage({ user, lang, onBack, onOpenDoctorSubscript
               </section>
             ) : (
               <section className="mt-6">
-                <h3 className="text-[22px] font-bold tracking-[-0.02em]">{tr(lang, 'Shifokoringizni tanlang', 'Выберите врача')}</h3>
-                <p className="mt-1.5 text-[14.5px] text-[#a3a39b]">{tr(lang, "Shaxsiy obuna ochishga ruxsat berilgan shifokorlar. Obuna aynan tanlangan shifokor uchun rasmiylashtiriladi.", 'Врачи, которым разрешена личная подписка. Подписка оформляется именно на выбранного врача.')}</p>
-                <div className="mt-3.5 space-y-2" role="radiogroup">
-                  {docLoading && [0, 1, 2].map((i) => <div key={i} className="h-[76px] animate-pulse rounded-[20px] bg-[#1b1b19]" />)}
-                  {!docLoading && docOffers.map((d) => {
-                    const on = pickedDoc?.id === d.id;
-                    const photo = d.photoUrl || d.photo;
-                    const active = d.hasActiveSubscription || docSubs.some((sub: any) => (sub.doctorId || sub.doctor?.id) === d.id && sub.status === 'ACTIVE');
-                    return (
-                      <button key={d.id} type="button" role="radio" aria-checked={on} onClick={() => setPickedDoc(d)} className={`flex w-full items-center gap-3 rounded-[20px_20px_20px_6px] border-[1.5px] p-3 text-left transition ${on ? 'border-primary-400 bg-primary-400/[.07]' : 'border-[#2c2c29] bg-[#1b1b19]'}`}>
-                        <span className="grid h-[52px] w-[52px] shrink-0 place-items-center overflow-hidden rounded-[18px_18px_18px_5px] bg-primary-400 font-bold text-[#1e1e1e]">
-                          {photo ? <img src={photo} alt="" className="h-full w-full object-cover" /> : `${d.firstName?.[0] || ''}${d.lastName?.[0] || ''}`}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <b className="block truncate font-semibold">{d.lastName} {d.firstName}</b>
-                          <span className="block truncate text-[13px] text-[#a3a39b]">{[d.specialty?.nameUz, d.clinic?.nameUz].filter(Boolean).join(' · ')}</span>
-                          <span className="mt-0.5 block text-[13px] font-semibold text-primary-400">{active ? tr(lang, 'Obunangiz faol', 'Подписка активна') : `${money(docPrice(d))} ${tr(lang, "so'm / oy", 'сум / мес')}`}</span>
-                        </span>
-                        <span className={`h-[22px] w-[22px] shrink-0 rounded-full border-2 ${on ? 'border-[7px] border-primary-400' : 'border-[#4a4a45]'}`} />
-                      </button>
-                    );
-                  })}
-                  {!docLoading && !docOffers.length && (
-                    <p className="rounded-[20px] border border-dashed border-[#3a3a36] px-5 py-8 text-center text-sm text-[#a3a39b]">{tr(lang, "Hozircha shaxsiy obuna ochgan shifokor yo'q", 'Пока нет врачей с личной подпиской')}</p>
-                  )}
-                </div>
+                <h3 className="text-[22px] font-bold tracking-[-0.02em]">{tr(lang, 'Shifokoringiz har oy siz bilan', 'Ваш врач всегда рядом')}</h3>
+                <p className="mt-1.5 text-[14.5px] text-[#a3a39b]">{tr(lang, "O'zingiz tanlagan shifokorga oylik shaxsiy obuna.", 'Ежемесячная личная подписка на выбранного врача.')}</p>
+                <Benefits items={[
+                  [tr(lang, 'Shifokorni tanlaysiz', 'Вы выбираете врача'), tr(lang, "Obuna ochgan shifokorlar ro'yxati", 'Из врачей с подпиской')],
+                  [tr(lang, 'Shaxsiy chat', 'Личный чат'), tr(lang, 'Obuna ichida', 'Входит в подписку')],
+                  [tr(lang, 'Oylik to‘lov', 'Ежемесячно'), tr(lang, 'Narxni shifokor belgilaydi', 'Цену задаёт врач')],
+                  [tr(lang, 'Click yoki BeCoin', 'Click или BeCoin'), tr(lang, "Qulay to'lov", 'Удобная оплата')],
+                ]} />
               </section>
             )}
 
@@ -378,50 +293,10 @@ export default function BeesPlusPage({ user, lang, onBack, onOpenDoctorSubscript
                   <GoldButton onClick={startPurchase} disabled={plansLoading || !plans.length}>{activeApp ? tr(lang, "Yana a'zo qo'shish", 'Добавить участников') : tr(lang, "Obuna bo'lish", 'Подписаться')}<ArrowRight className="h-[18px] w-[18px]" /></GoldButton>
                 </>
               ) : (
-                <>
-                  {pickedDoc && <div className="mb-2.5 flex items-baseline justify-between gap-3"><span className="truncate text-sm text-[#a3a39b]">{pickedDoc.lastName} {pickedDoc.firstName}</span><span className="shrink-0 text-xl font-bold">{money(docPrice(pickedDoc))} {tr(lang, "so'm / oy", 'сум / мес')}</span></div>}
-                  <GoldButton onClick={() => void subscribeDoctor()} disabled={!pickedDoc || loading}>{loading ? tr(lang, 'Kutilmoqda…', 'Подождите…') : tr(lang, "Shu shifokorga obuna bo'lish", 'Подписаться на врача')}<ArrowRight className="h-[18px] w-[18px]" /></GoldButton>
-                </>
+                <GoldButton onClick={onOpenDoctorSubscription}>{tr(lang, 'Shifokorni tanlash', 'Выбрать врача')}<ArrowRight className="h-[18px] w-[18px]" /></GoldButton>
               )}
             </BottomBar>
           </>
-        )}
-
-        {step === 'docpay' && pickedDoc && docPayment && (
-          <>
-            <div className="mt-5 flex items-center gap-3 rounded-[24px_24px_24px_6px] border border-[#2c2c29] bg-[#1b1b19] p-4">
-              <span className="grid h-[52px] w-[52px] shrink-0 place-items-center overflow-hidden rounded-[18px_18px_18px_5px] bg-primary-400 font-bold text-[#1e1e1e]">{(pickedDoc.photoUrl || pickedDoc.photo) ? <img src={pickedDoc.photoUrl || pickedDoc.photo} alt="" className="h-full w-full object-cover" /> : `${pickedDoc.firstName?.[0] || ''}${pickedDoc.lastName?.[0] || ''}`}</span>
-              <span className="min-w-0 flex-1"><b className="block truncate font-semibold">{pickedDoc.lastName} {pickedDoc.firstName}</b><span className="block truncate text-[13.5px] text-[#a3a39b]">{tr(lang, 'Shaxsiy oylik obuna', 'Личная месячная подписка')}</span></span>
-            </div>
-            <h3 className="mb-2.5 mt-6 text-lg font-semibold">{tr(lang, "To'lov usuli", 'Способ оплаты')}</h3>
-            <div role="radiogroup" className="space-y-2">
-              {([['click', 'Click', tr(lang, 'Ilova yoki karta orqali', 'Через приложение или карту')], ['becoin', 'BeCoin', tr(lang, 'Balansdan darhol yechiladi', 'Списывается с баланса')]] as const).map(([key, name, note]) => (
-                <button key={key} type="button" role="radio" aria-checked={docMethod === key} onClick={() => setDocMethod(key)} className={`flex min-h-16 w-full items-center gap-3 rounded-[18px_18px_18px_5px] border-[1.5px] px-3.5 text-left ${docMethod === key ? 'border-primary-400 bg-primary-400/[.06]' : 'border-[#2c2c29]'}`}>
-                  {key === 'click' ? <span className="grid h-8 w-11 place-items-center rounded-[9px_9px_9px_2px] bg-[#0f6fff] text-xs font-bold text-white">Click</span> : <span className="grid h-8 w-11 place-items-center rounded-[9px_9px_9px_2px] bg-primary-400 text-[#1e1e1e]"><Coins className="h-4 w-4" /></span>}
-                  <span className="flex-1"><b className="block font-semibold">{name}</b><span className="text-[13px] text-[#a3a39b]">{note}</span></span>
-                  <span className={`h-[22px] w-[22px] shrink-0 rounded-full border-2 ${docMethod === key ? 'border-[7px] border-primary-400' : 'border-[#4a4a45]'}`} />
-                </button>
-              ))}
-            </div>
-            <div className="mt-5 flex items-baseline justify-between border-t border-[#2c2c29] pt-3.5"><span className="text-[17px] font-semibold">{tr(lang, 'Oylik', 'В месяц')}</span><b className="text-[22px] font-bold">{money(docPayment.amount)} {tr(lang, "so'm", 'сум')}</b></div>
-            <BottomBar>
-              <GoldButton onClick={() => void payDoctor()} disabled={loading}><CreditCard className="h-[18px] w-[18px]" />{loading ? tr(lang, 'Kutilmoqda…', 'Подождите…') : `${docMethod === 'click' ? 'Click' : 'BeCoin'} ${tr(lang, 'bilan to‘lash', '· оплатить')}`}</GoldButton>
-            </BottomBar>
-          </>
-        )}
-
-        {step === 'docdone' && pickedDoc && (
-          <div className="flex min-h-[calc(var(--tg-viewport-height,100dvh)-2rem)] flex-col items-center justify-center gap-6 text-center">
-            <MemberCard className="bm-drop w-[300px]" title="Plus · Shifokor" leftLabel={tr(lang, 'Shifokor', 'Врач')} left={`${pickedDoc.lastName} ${pickedDoc.firstName}`} rightLabel={tr(lang, 'Oyiga', 'В месяц')} right={money(docPayment?.amount || docPrice(pickedDoc))} />
-            <div>
-              <h2 className="text-[30px] font-bold leading-tight tracking-[-0.03em]">{tr(lang, 'Obuna faollashdi!', 'Подписка активна!')}</h2>
-              <p className="mt-2 text-[#a3a39b]">{tr(lang, "Endi shifokoringiz bilan shaxsiy chatda yozishingiz mumkin.", 'Теперь вы можете писать врачу в личном чате.')}</p>
-            </div>
-            <div className="w-full space-y-2.5">
-              <GoldButton onClick={onOpenDoctorSubscription}>{tr(lang, 'Obunalarimni ko‘rish', 'Мои подписки')}</GoldButton>
-              <button type="button" onClick={onBack} className="h-[52px] w-full rounded-[16px_16px_16px_4px] bg-white/[.08] font-semibold">{tr(lang, 'Asosiyga qaytish', 'На главную')}</button>
-            </div>
-          </div>
         )}
 
         {step === 'plan' && (

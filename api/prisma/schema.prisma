@@ -31,38 +31,6 @@ enum AppointmentStatus {
     ACCEPTED
     COMPLETED
     CANCELLED
-    NO_SHOW
-}
-
-enum PaymentMethod {
-    PAY_AT_CLINIC
-    BECOIN
-    CLICK
-}
-
-enum PaymentStatus {
-    UNPAID
-    PAID
-    REFUNDED
-}
-
-enum BeCoinTxType {
-    TOPUP
-    APPOINTMENT_PAYMENT
-    REFUND
-    ADJUSTMENT
-}
-
-enum ClickPurpose {
-    BECOIN_TOPUP
-    APPOINTMENT
-}
-
-enum ClickPaymentStatus {
-    CREATED
-    PREPARED
-    PAID
-    CANCELLED
 }
 
 // ─── Region ─────────────────────────────────────────
@@ -88,7 +56,6 @@ model Clinic {
     nameRu    String
     address   String?
     phone     String?
-    mapUrl    String? // Google/Yandex xarita havolasi — bemor topib borishi uchun
     regionId  String
     createdAt DateTime @default(now())
     updatedAt DateTime @updatedAt
@@ -213,17 +180,12 @@ model User {
     gender     Gender?
     regionId   String?
     telegramId BigInt?  @unique
-    // BeCoin hamyoni: 1 BeCoin = 1 so'm. Har bir o'zgarish BeCoinTransaction'da yoziladi.
-    beCoinBalance Int @default(0)
     createdAt  DateTime @default(now())
     updatedAt  DateTime @updatedAt
 
-    region           Region?             @relation(fields: [regionId], references: [id])
-    appointments     Appointment[]
-    reviews          Review[]
-    children         Child[]
-    beCoinTxs        BeCoinTransaction[]
-    clickPayments    ClickPayment[]
+    region       Region?       @relation(fields: [regionId], references: [id])
+    appointments Appointment[]
+    reviews      Review[]
 
     @@map("users")
 }
@@ -240,12 +202,7 @@ model Appointment {
     status       AppointmentStatus @default(PENDING)
     patientName  String?
     patientPhone String?
-    patientRelation String? // SELF | CHILD | OTHER
-    childId      String?
     finalPrice   Int?
-    paymentMethod PaymentMethod   @default(PAY_AT_CLINIC)
-    paymentStatus PaymentStatus   @default(UNPAID)
-    paidAmount   Int               @default(0)
     createdAt    DateTime          @default(now())
     updatedAt    DateTime          @updatedAt
 
@@ -286,74 +243,4 @@ model Review {
     doctor Doctor @relation(fields: [doctorId], references: [id])
 
     @@map("reviews")
-}
-
-// ─── Child (bemorning farzandlari) ─────────────────
-
-model Child {
-    id         String    @id @default(uuid())
-    userId     String
-    firstName  String
-    lastName   String
-    fatherName String?
-    pnfl       String?
-    birthDate  DateTime? @db.Date
-    createdAt  DateTime  @default(now())
-    updatedAt  DateTime  @updatedAt
-
-    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-    @@index([userId])
-    @@map("children")
-}
-
-// ─── BeCoin ─────────────────────────────────────────
-
-model BeCoinTransaction {
-    id            String       @id @default(uuid())
-    userId        String
-    amount        Int // + kirim, - chiqim
-    balanceAfter  Int
-    type          BeCoinTxType
-    appointmentId String?
-    clickPaymentId String?
-    note          String?
-    createdAt     DateTime     @default(now())
-
-    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-    @@index([userId, createdAt])
-    @@map("becoin_transactions")
-}
-
-// ─── Click to'lovlari (SHOP API: prepare / complete) ─
-
-model ClickPayment {
-    id            String             @id @default(uuid())
-    prepareId     Int                @unique @default(autoincrement())
-    userId        String
-    purpose       ClickPurpose
-    amount        Int
-    appointmentId String?
-    status        ClickPaymentStatus @default(CREATED)
-    clickTransId  String?
-    clickPaydocId String?
-    errorNote     String?
-    createdAt     DateTime           @default(now())
-    updatedAt     DateTime           @updatedAt
-
-    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-    @@index([appointmentId])
-    @@map("click_payments")
-}
-
-// ─── Platforma sozlamalari (Founder paneldan o'zgartiriladi) ─
-
-model AppSetting {
-    key       String   @id
-    value     String
-    updatedAt DateTime @updatedAt
-
-    @@map("app_settings")
 }

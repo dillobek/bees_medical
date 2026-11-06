@@ -1,9 +1,8 @@
-import { Controller, Get, Post, Put, Patch, Delete, Body, Param } from '@nestjs/common';
+import { Controller, Get, Post, Put, Patch, Body, Param } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateGenderDto } from './dto/update-gender.dto';
-import { CreateChildDto } from './dto/create-child.dto';
 import {
   Actor,
   CurrentActor,
@@ -84,28 +83,6 @@ export class UsersController {
   getMyDiagnoses(@Param('id') id: string, @CurrentActor() actor: Actor) {
     assertSelfUser(actor, id);
     return this.usersService.getMyDiagnoses(id);
-  }
-
-  @Get(':id/children-medical')
-  @ApiOperation({ summary: 'Farzandlar ro‘yxati' })
-  listChildren(@Param('id') id: string, @CurrentActor() actor: Actor) {
-    assertSelfUser(actor, id);
-    return this.usersService.listChildren(id);
-  }
-
-  @RateLimit({ limit: 30, windowSec: 60 * 60, bucket: 'children-write' })
-  @Post(':id/children')
-  @ApiOperation({ summary: 'Farzand qo‘shish' })
-  addChild(@Param('id') id: string, @Body() dto: CreateChildDto, @CurrentActor() actor: Actor) {
-    assertSelfUser(actor, id);
-    return this.usersService.addChild(id, dto);
-  }
-
-  @Delete(':id/children/:childId')
-  @ApiOperation({ summary: 'Farzandni o‘chirish' })
-  removeChild(@Param('id') id: string, @Param('childId') childId: string, @CurrentActor() actor: Actor) {
-    assertSelfUser(actor, id);
-    return this.usersService.removeChild(id, childId);
   }
 
   @Put(':userId/appointments/:appointmentId/cancel')

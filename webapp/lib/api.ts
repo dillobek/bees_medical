@@ -144,9 +144,6 @@ export const getUserDiagnoses = (userId: string) => api.get(`/users/${userId}/di
 export const getUserMedicalDocuments = (userId:string, clinicId?:string) => api.get(`/users/${userId}/medical-documents`, {params:{clinicId}});
 export const getUserPrescriptions = (userId: string) => api.get(`/users/${userId}/prescriptions`);
 export const getUserChildrenMedical = (userId: string) => api.get(`/users/${userId}/children-medical`);
-export const addUserChild = (userId: string, data: { firstName: string; lastName: string; fatherName?: string; pnfl?: string; birthDate?: string }) =>
-  api.post(`/users/${userId}/children`, data);
-export const deleteUserChild = (userId: string, childId: string) => api.delete(`/users/${userId}/children/${childId}`);
 export const cancelUserAppointment = (userId: string, appointmentId: string) =>
   api.put(`/users/${userId}/appointments/${appointmentId}/cancel`);
 export const getUserSupportTickets = (userId: string) => api.get(`/users/${userId}/support`);

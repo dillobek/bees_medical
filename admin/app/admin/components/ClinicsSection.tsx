@@ -7,7 +7,7 @@ import { getErrorMsg } from "../lib/helpers";
 import { Badge, Button, DataTable, Drawer, Field, FilterSelect, FormSection, IconButton, SummaryStrip, Toggle, Toolbar, fieldClass } from "../../../components/panel/kit";
 import { CHART } from "../../../components/panel/charts";
 
-const empty = { nameUz: "", nameRu: "", address: "", phone: "", mapUrl: "", regionId: "", crmUsername: "", crmPassword: "" };
+const empty = { nameUz: "", nameRu: "", address: "", phone: "", regionId: "", crmUsername: "", crmPassword: "" };
 
 export default function ClinicsSection() {
   const [list, setList] = useState<any[]>([]);
@@ -37,7 +37,7 @@ export default function ClinicsSection() {
   const openNew = () => { setForm(empty); setEditId(undefined); setDrawer(true); };
   const edit = (c: any) => {
     setEditId(c.id);
-    setForm({ nameUz: c.nameUz || "", nameRu: c.nameRu || "", address: c.address || "", phone: c.phone || "", mapUrl: c.mapUrl || "", regionId: c.regionId || "", crmUsername: adminOf(c.id)?.username || "", crmPassword: "" });
+    setForm({ nameUz: c.nameUz || "", nameRu: c.nameRu || "", address: c.address || "", phone: c.phone || "", regionId: c.regionId || "", crmUsername: adminOf(c.id)?.username || "", crmPassword: "" });
     setDrawer(true);
   };
 
@@ -47,7 +47,7 @@ export default function ClinicsSection() {
     if (form.crmUsername && !editId && form.crmPassword.length < 8) return toast.error("CRM paroli kamida 8 belgi bo‘lsin");
     setSaving(true);
     try {
-      const payload = { nameUz: form.nameUz.trim(), nameRu: form.nameRu.trim() || form.nameUz.trim(), address: form.address.trim(), phone: form.phone.trim(), regionId: form.regionId, ...(form.mapUrl.trim() ? { mapUrl: form.mapUrl.trim() } : {}) };
+      const payload = { nameUz: form.nameUz.trim(), nameRu: form.nameRu.trim() || form.nameUz.trim(), address: form.address.trim(), phone: form.phone.trim(), regionId: form.regionId };
       let clinicId = editId;
       if (editId) await updateClinic(editId, payload); else clinicId = (await createClinic(payload)).data.id;
       const current = accounts.find((a) => a.clinicId === clinicId && a.role === "CLINIC_ADMIN");
@@ -137,7 +137,6 @@ export default function ClinicsSection() {
           <Field label="Telefon"><input value={form.phone} onChange={(e) => set("phone", e.target.value)} className={fieldClass} placeholder="+998..." /></Field>
           <Field label="Hudud" required><select value={form.regionId} onChange={(e) => set("regionId", e.target.value)} className={fieldClass}><option value="">Tanlang</option>{regions.map((r) => <option key={r.id} value={r.id}>{r.nameUz}</option>)}</select></Field>
           <Field label="Manzil"><input value={form.address} onChange={(e) => set("address", e.target.value)} className={fieldClass} placeholder="Ko‘cha, uy" /></Field>
-          <Field label="Xaritadagi joylashuv (havola)"><input value={form.mapUrl} onChange={(e) => set("mapUrl", e.target.value)} className={fieldClass} placeholder="https://yandex.uz/maps/... yoki https://maps.app.goo.gl/..." inputMode="url" /></Field>
         </div>
         <FormSection tone="brand" icon={KeyRound} title="CRM kabineti — Glavni admin" text="Klinika egasi shu login bilan kiradi va keyin parolini o‘zi o‘zgartiradi.">
           <div className="grid gap-4 sm:grid-cols-2">

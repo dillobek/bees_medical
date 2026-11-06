@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, IsOptional, MaxLength, Matches } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, MaxLength } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateClinicDto {
@@ -25,13 +25,6 @@ export class CreateClinicDto {
   @MaxLength(255)
   @IsOptional()
   phone?: string;
-
-  @ApiPropertyOptional({ example: 'https://maps.app.goo.gl/...', description: 'Xaritadagi joylashuv havolasi (Google/Yandex)' })
-  @IsString()
-  @MaxLength(500)
-  @Matches(/^https:\/\//, { message: 'Xarita havolasi https:// bilan boshlanishi kerak' })
-  @IsOptional()
-  mapUrl?: string;
 
   @ApiProperty({ description: 'Region ID' })
   @IsString()

@@ -144,12 +144,11 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
     const s = session(chatOf(ctx));
     const names = dayNames[s.lang || 'UZ'];
     const buttons = [];
-    // Navbat faqat bugun va ertaga uchun (Toshkent vaqti, UTC+5) — API ham shuni tekshiradi.
-    for (let i = 0; i < 2; i++) {
-      const d = new Date(Date.now() + 5 * 3600 * 1000);
-      d.setUTCDate(d.getUTCDate() + i);
+    for (let i = 0; i < 7; i++) {
+      const d = new Date();
+      d.setDate(d.getDate() + i);
       const dateStr = d.toISOString().split('T')[0];
-      const label = `${names[d.getUTCDay()]}, ${String(d.getUTCDate()).padStart(2, '0')}.${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+      const label = `${names[d.getDay()]}, ${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}`;
       buttons.push(Markup.button.callback(label, `date_${dateStr}`));
     }
     const rows = [];

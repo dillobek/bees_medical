@@ -1,8 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../common/prisma.service';
 import { CreateUserDto } from './dto/create-user.dto';
-import { BillingService } from '../billing/billing.service';
-import { CreateChildDto } from './dto/create-child.dto';
 import { Gender } from '@prisma/client';
 import { TokenService } from '../common/security/token.service';
 import { verifyTelegramInitData } from '../common/security/telegram-init-data';
@@ -12,7 +10,6 @@ export class UsersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly tokens: TokenService,
-    private readonly billing: BillingService,
   ) {}
 
   private withToken(user: any) {
@@ -100,9 +97,8 @@ export class UsersService {
       include: {
         doctor: {
           select: {
-            id: true, firstName: true, lastName: true, photo: true, room: true, price: true, phone: true,
-            avgServiceMin: true, specialtyId: true, clinicId: true, clinic: true,
-            specialty: { select: { id: true, nameUz: true, nameRu: true } },
+            id: true, firstName: true, lastName: true, photo: true, room: true, price: true,
+            specialtyId: true, clinicId: true, clinic: true,
           },
         },
         diagnosis: true,
@@ -127,39 +123,9 @@ export class UsersService {
       where: { id: appointmentId, userId },
     });
     if (!appointment) throw new NotFoundException('Appointment not found');
-    if (!['PENDING', 'ACCEPTED'].includes(appointment.status)) {
-      throw new ConflictException('Bu navbatni bekor qilib bo‘lmaydi');
-    }
-    // Oldindan to'langan bo'lsa (BeCoin/Click) — summa BeCoin hamyoniga qaytadi.
-    return this.billing.cancelAppointment(appointmentId);
-  }
-
-  // ─── Farzandlar ──────────────────────────────────────
-
-  async listChildren(userId: string) {
-    const items = await this.prisma.child.findMany({ where: { userId }, orderBy: { createdAt: 'asc' } });
-    return { items };
-  }
-
-  async addChild(userId: string, dto: CreateChildDto) {
-    const count = await this.prisma.child.count({ where: { userId } });
-    if (count >= 10) throw new ConflictException('Ko‘pi bilan 10 ta farzand qo‘shish mumkin');
-    return this.prisma.child.create({
-      data: {
-        userId,
-        firstName: dto.firstName.trim(),
-        lastName: dto.lastName.trim(),
-        fatherName: dto.fatherName?.trim() || null,
-        pnfl: dto.pnfl || null,
-        birthDate: dto.birthDate ? new Date(`${dto.birthDate}T00:00:00.000Z`) : null,
-      },
+    return this.prisma.appointment.update({
+      where: { id: appointmentId },
+      data: { status: 'CANCELLED' },
     });
-  }
-
-  async removeChild(userId: string, childId: string) {
-    const child = await this.prisma.child.findFirst({ where: { id: childId, userId } });
-    if (!child) throw new NotFoundException('Farzand topilmadi');
-    await this.prisma.child.delete({ where: { id: childId } });
-    return { ok: true };
   }
 }
