@@ -113,6 +113,8 @@ export const deleteRegion = (id: string) => api.delete(`/admin/regions/${id}`);
 export const getClinics = () => api.get('/admin/clinics');
 export const createClinic = (data: any) => api.post('/admin/clinics', data);
 export const updateClinic = (id: string, data: any) => api.put(`/admin/clinics/${id}`, data);
+export const getClickSettings = () => api.get('/admin/settings/click');
+export const updateClickSettings = (data: { serviceId: string; merchantId: string; merchantUserId?: string; secretKey?: string }) => api.put('/admin/settings/click', data);
 export const deleteClinic = (id: string) => api.delete(`/admin/clinics/${id}`);
 export const setClinicActive = (id: string, isActive: boolean) => api.patch(`/admin/clinics/${id}/status`, { isActive });
 export const setClinicBotAccess = (id:string, enabled:boolean) => api.patch(`/admin/founder/clinics/${id}/bot-access`, {enabled});

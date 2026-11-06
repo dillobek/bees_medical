@@ -53,6 +53,11 @@ services:
       API_KEY_WEBAPP: ${API_KEY_WEBAPP:?API_KEY_WEBAPP /opt/bees/.env ichida o'rnatilmagan}
       API_KEY_ADMIN: ${API_KEY_ADMIN:?API_KEY_ADMIN /opt/bees/.env ichida o'rnatilmagan}
       API_KEY_BOT: ${API_KEY_BOT:?API_KEY_BOT /opt/bees/.env ichida o'rnatilmagan}
+      # Click to'lovi (SHOP API). Bo'sh bo'lsa Click tugmasi "hali sozlanmagan" deydi.
+      CLICK_SERVICE_ID: ${CLICK_SERVICE_ID:-}
+      CLICK_MERCHANT_ID: ${CLICK_MERCHANT_ID:-}
+      CLICK_SECRET_KEY: ${CLICK_SECRET_KEY:-}
+      CLICK_MERCHANT_USER_ID: ${CLICK_MERCHANT_USER_ID:-}
     ports:
       # Faqat serverning o'zidan (deploy health check). Tashqaridan API'ga to'g'ridan-to'g'ri kirilmaydi.
       - "127.0.0.1:4600:4000"

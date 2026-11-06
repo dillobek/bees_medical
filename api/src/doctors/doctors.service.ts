@@ -1,16 +1,21 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/prisma.service';
+import { BillingService } from '../billing/billing.service';
 
 @Injectable()
 export class DoctorsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly billing: BillingService,
+  ) {}
 
   private readonly publicDoctorSelect = {
     id: true,
     firstName: true,
     lastName: true,
     photo: true,
+    phone: true,
     room: true,
     specialtyId: true,
     experienceYears: true,
@@ -23,6 +28,8 @@ export class DoctorsService {
         nameUz: true,
         nameRu: true,
         address: true,
+        phone: true,
+        mapUrl: true,
         regionId: true,
       },
     },
@@ -100,6 +107,9 @@ export class DoctorsService {
     // Full day off check
     const fullDayOff = timeOffs.find((t) => !t.startTime && !t.endTime);
     if (fullDayOff) return [];
+
+    // To'lanmay qolgan Click navbatlari vaqtni band qilib turmasin.
+    await this.billing.releaseStaleClickHolds(doctorId);
 
     // Get existing appointments for this date
     const appointments = await this.prisma.appointment.findMany({

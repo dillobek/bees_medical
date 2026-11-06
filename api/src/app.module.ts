@@ -8,10 +8,12 @@ import { DoctorsModule } from './doctors/doctors.module';
 import { AppointmentsModule } from './appointments/appointments.module';
 import { DoctorPanelModule } from './doctor-panel/doctor-panel.module';
 import { InternalBotModule } from './internal-bot/internal-bot.module';
+import { BillingModule } from './billing/billing.module';
 
 @Module({
   imports: [
     CommonModule,
+    BillingModule,
     HealthModule,
     AdminModule,
     UsersModule,

@@ -1,4 +1,5 @@
-import { IsString, IsNotEmpty, IsOptional, Matches, MaxLength } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, Matches, MaxLength, IsEnum, IsIn } from 'class-validator';
+import { PaymentMethod } from '@prisma/client';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateAppointmentDto {
@@ -46,4 +47,20 @@ export class CreateAppointmentDto {
   @MaxLength(255)
   @IsOptional()
   patientPhone?: string;
+
+  @ApiPropertyOptional({ enum: PaymentMethod, description: "To'lov usuli (standart: PAY_AT_CLINIC)" })
+  @IsEnum(PaymentMethod)
+  @IsOptional()
+  paymentMethod?: PaymentMethod;
+
+  @ApiPropertyOptional({ enum: ['SELF', 'CHILD', 'OTHER'] })
+  @IsIn(['SELF', 'CHILD', 'OTHER'])
+  @IsOptional()
+  patientRelation?: 'SELF' | 'CHILD' | 'OTHER';
+
+  @ApiPropertyOptional({ description: 'Farzand ID (patientRelation=CHILD bo‘lsa)' })
+  @IsString()
+  @MaxLength(64)
+  @IsOptional()
+  childId?: string;
 }
