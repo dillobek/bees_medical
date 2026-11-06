@@ -1,0 +1,153 @@
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable, Logger, SetMetadata, UnauthorizedException } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { createHash, timingSafeEqual } from 'crypto';
+
+/**
+ * Har bir ilova (klient) API'ga o'z kaliti bilan murojaat qiladi:
+ *   X-API-Key: <kalit>
+ *
+ * Kalitlar faqat serverda saqlanadi (Next.js ilovalarning server qismi va bot),
+ * brauzerga hech qachon chiqmaydi. Kaliti yo'q yoki noto'g'ri so'rov rad etiladi.
+ */
+export type ApiClient = 'frontend' | 'webapp' | 'admin' | 'bot';
+
+export const API_CLIENTS: ApiClient[] = ['frontend', 'webapp', 'admin', 'bot'];
+
+export const API_KEY_HEADER = 'x-api-key';
+
+/** Klient kalitlari qaysi env o'zgaruvchidan o'qiladi. */
+export const API_KEY_ENV: Record<ApiClient, string> = {
+  frontend: 'API_KEY_FRONTEND',
+  webapp: 'API_KEY_WEBAPP',
+  admin: 'API_KEY_ADMIN',
+  bot: 'API_KEY_BOT',
+};
+
+export const MIN_API_KEY_LENGTH = 32;
+
+export const SKIP_API_KEY = 'bees:skipApiKey';
+
+/** Endpoint API kalitsiz ham ochiq (faqat health check uchun). */
+export const SkipApiKey = () => SetMetadata(SKIP_API_KEY, true);
+
+/**
+ * Har bir klient qaysi yo'llarga kira oladi (`/api/` dan keyingi qism).
+ * - allow: faqat shu prefikslar ruxsat etiladi
+ * - deny:  shu prefikslardan boshqa hammasi ruxsat etiladi
+ */
+export const API_CLIENT_SCOPES: Record<ApiClient, { allow?: string[]; deny?: string[] }> = {
+  // bees.uz ochiq sayti: faqat lead-formalar.
+  frontend: { allow: ['consultations/lead-forms/'] },
+  // Telegram Mini App: bemor va shifokor endpointlari. Klinika/founder panellari yopiq.
+  webapp: { deny: ['internal/', 'admin/', 'nurse-panel/', 'ai-agent/'] },
+  // Admin, shifokor, hamshira va AI panellari.
+  admin: { deny: ['internal/'] },
+  // Telegram bot: faqat o'zining ichki endpointlari.
+  bot: { allow: ['internal/bot/'] },
+};
+
+/** Qaysi klient qaysi rolli tokenlarni ishlata oladi. */
+export function isRoleAllowedForClient(client: ApiClient | undefined, role: string): boolean {
+  if (!client) return true;
+  // Mini App: bemorlar va Telegram orqali kirgan shifokorlar (Profil -> Shifokor paneli).
+  if (client === 'webapp') return role === 'USER' || role === 'DOCTOR';
+  if (client === 'admin') return role !== 'USER';
+  if (client === 'bot') return false; // bot JWT ishlatmaydi
+  return true; // frontend — faqat ochiq endpointlar
+}
+
+/**
+ * `/api/admin/x?y=1` -> `admin/x`.
+ * Express marshrutlari katta-kichik harfni farqlamaydi, shuning uchun tekshiruv ham kichik harfda.
+ */
+export function routePath(url: string): string {
+  let path = (url || '').split('?')[0];
+  try {
+    path = decodeURIComponent(path);
+  } catch {
+    path = '/__invalid__';
+  }
+  path = path.replace(/\/{2,}/g, '/').toLowerCase();
+  return path.replace(/^\/?api(\/|$)/, '').replace(/^\//, '');
+}
+
+export function isPathAllowedForClient(client: ApiClient, path: string): boolean {
+  const scope = API_CLIENT_SCOPES[client];
+  const normalized = path.endsWith('/') ? path : `${path}/`;
+  const matches = (prefix: string) => normalized.startsWith(prefix);
+  if (scope.allow) return scope.allow.some(matches);
+  if (scope.deny) return !scope.deny.some(matches);
+  return false;
+}
+
+const digest = (value: string) => createHash('sha256').update(value, 'utf8').digest();
+
+export function loadApiKeys(env: NodeJS.ProcessEnv = process.env): Map<ApiClient, Buffer> {
+  const keys = new Map<ApiClient, Buffer>();
+  for (const client of API_CLIENTS) {
+    const value = (env[API_KEY_ENV[client]] || '').trim();
+    if (value) keys.set(client, digest(value));
+  }
+  return keys;
+}
+
+/** Kalitni doimiy vaqtda solishtirib, egasini topadi. */
+export function identifyClient(keys: Map<ApiClient, Buffer>, provided: string): ApiClient | null {
+  if (!provided) return null;
+  const candidate = digest(provided);
+  let found: ApiClient | null = null;
+  for (const [client, expected] of keys) {
+    if (timingSafeEqual(candidate, expected)) found = client;
+  }
+  return found;
+}
+
+/** Production'da hamma kalitlar o'rnatilgan, yetarli uzun va har xil bo'lishi shart. */
+export function apiKeyConfigProblems(env: NodeJS.ProcessEnv = process.env): string[] {
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  for (const client of API_CLIENTS) {
+    const name = API_KEY_ENV[client];
+    const value = (env[name] || '').trim();
+    if (value.length < MIN_API_KEY_LENGTH) problems.push(`${name} (kamida ${MIN_API_KEY_LENGTH} belgi)`);
+    else if (seen.has(value)) problems.push(`${name} (boshqa kalit bilan bir xil bo'lmasligi kerak)`);
+    seen.add(value);
+  }
+  return problems;
+}
+
+/**
+ * Global guard (eng birinchi ishlaydi): X-API-Key ni tekshiradi, klientni aniqlaydi
+ * va klient ruxsat etilmagan yo'lga kirmoqchi bo'lsa rad etadi.
+ */
+@Injectable()
+export class ApiKeyGuard implements CanActivate {
+  private readonly logger = new Logger(ApiKeyGuard.name);
+  private readonly keys = loadApiKeys();
+  private readonly enforce = process.env.NODE_ENV === 'production' || this.keys.size > 0;
+
+  constructor(private readonly reflector: Reflector) {
+    if (!this.enforce) {
+      this.logger.warn('API kalitlari sozlanmagan — development rejimida kalit tekshiruvi o‘chiq');
+    }
+  }
+
+  canActivate(context: ExecutionContext): boolean {
+    if (context.getType() !== 'http') return true;
+
+    const skip = this.reflector.getAllAndOverride<boolean>(SKIP_API_KEY, [context.getHandler(), context.getClass()]);
+    if (skip || !this.enforce) return true;
+
+    const req = context.switchToHttp().getRequest();
+    const provided = String(req.headers?.[API_KEY_HEADER] || '').trim();
+    const client = identifyClient(this.keys, provided);
+    if (!client) throw new UnauthorizedException('API kaliti yo‘q yoki noto‘g‘ri');
+
+    if (!isPathAllowedForClient(client, routePath(req.originalUrl || req.url))) {
+      throw new ForbiddenException('Bu ilova uchun ushbu endpoint yopiq');
+    }
+
+    req.apiClient = client;
+    return true;
+  }
+}

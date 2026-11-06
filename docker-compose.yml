@@ -1,5 +1,8 @@
 name: bees
 
+# Har bir ilova o'z API kaliti bilan API'ga ulanadi. Kalitlar /opt/bees/.env ichida:
+#   API_KEY_FRONTEND, API_KEY_WEBAPP, API_KEY_ADMIN, API_KEY_BOT  (openssl rand -hex 32)
+
 services:
   db:
     image: postgres:16-alpine
@@ -27,10 +30,9 @@ services:
       timeout: 5s
       retries: 20
 
+  # ── API (NestJS) ─────────────────────────────────────
   api:
-    build:
-      context: ./api-source
-      dockerfile: apps/api/Dockerfile.deploy
+    build: ./api
     restart: unless-stopped
     environment:
       NODE_ENV: production
@@ -39,29 +41,80 @@ services:
       REDIS_PORT: 6379
       PORT: 4000
       CORS_ORIGIN: https://web.bees.uz,https://bees.uz,https://my.bees.uz,https://admin.bees.uz,https://sir.bees.uz
+      # API o'zi ham Telegram bilan ishlaydi: Mini App initData tekshiruvi va OTP kodlar.
       BOT_TOKEN: ${BOT_TOKEN:-}
       TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-BeesUz_bot}
       WEB_APP_URL: https://web.bees.uz
       # JWT kalit — /opt/bees/.env ichida bo'lishi shart (kamida 32 belgi).
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET /opt/bees/.env ichida o'rnatilmagan}
-      # Nginx -> (Next) -> API: X-Forwarded-For dagi oxirgi ishonchli IP olinadi.
+      # nginx -> Next.js ilova -> API: X-Forwarded-For dagi oxirgi ishonchli IP olinadi.
       TRUST_PROXY: 1
+      API_KEY_FRONTEND: ${API_KEY_FRONTEND:?API_KEY_FRONTEND /opt/bees/.env ichida o'rnatilmagan}
+      API_KEY_WEBAPP: ${API_KEY_WEBAPP:?API_KEY_WEBAPP /opt/bees/.env ichida o'rnatilmagan}
+      API_KEY_ADMIN: ${API_KEY_ADMIN:?API_KEY_ADMIN /opt/bees/.env ichida o'rnatilmagan}
+      API_KEY_BOT: ${API_KEY_BOT:?API_KEY_BOT /opt/bees/.env ichida o'rnatilmagan}
     ports:
+      # Faqat serverning o'zidan (deploy health check). Tashqaridan API'ga to'g'ridan-to'g'ri kirilmaydi.
       - "127.0.0.1:4600:4000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_healthy
 
-  web:
-    build:
-      context: ./frontend
-      args:
-        API_URL: http://api:4000
+  # ── Backend: Telegram bot ────────────────────────────
+  bot:
+    build: ./backend
     restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      BOT_TOKEN: ${BOT_TOKEN:-}
+      API_URL: http://api:4000
+      API_KEY: ${API_KEY_BOT:?API_KEY_BOT /opt/bees/.env ichida o'rnatilmagan}
+      WEB_APP_URL: https://web.bees.uz/user
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # ── Frontend: bees.uz (landing + lead-formalar) ──────
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:4000
+      API_KEY: ${API_KEY_FRONTEND:?API_KEY_FRONTEND /opt/bees/.env ichida o'rnatilmagan}
+    ports:
+      - "127.0.0.1:4602:3000"
+    depends_on:
+      - api
+
+  # ── Webapp: web.bees.uz (Telegram Mini App) ──────────
+  webapp:
+    build: ./webapp
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:4000
+      API_KEY: ${API_KEY_WEBAPP:?API_KEY_WEBAPP /opt/bees/.env ichida o'rnatilmagan}
     ports:
       - "127.0.0.1:4601:3000"
+    depends_on:
+      - api
+
+  # ── Admin: admin/sir/my/ham.bees.uz (panellar) ───────
+  admin:
+    build: ./admin
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:4000
+      API_KEY: ${API_KEY_ADMIN:?API_KEY_ADMIN /opt/bees/.env ichida o'rnatilmagan}
+    ports:
+      - "127.0.0.1:4603:3000"
     depends_on:
       - api
 

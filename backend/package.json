@@ -1,0 +1,19 @@
+{
+  "name": "bees-medical-bot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bee's Medical Telegram bot — API bilan X-API-Key orqali ishlaydi",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "dev": "tsc -p tsconfig.json && node --env-file-if-exists=.env dist/index.js"
+  },
+  "dependencies": {
+    "telegraf": "^4.16.3"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "typescript": "^5.5.0"
+  }
+}

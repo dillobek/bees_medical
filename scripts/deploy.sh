@@ -7,6 +7,9 @@ LOCK_FILE="/opt/bees/.deploy.lock"
 DEPLOY_STATE="/opt/bees/.deployed-revision"
 
 test -f "$ENV_FILE" || { echo "Missing $ENV_FILE" >&2; exit 1; }
+for key in API_KEY_FRONTEND API_KEY_WEBAPP API_KEY_ADMIN API_KEY_BOT; do
+  grep -q "^${key}=." "$ENV_FILE" || { echo "Missing ${key} in $ENV_FILE (openssl rand -hex 32)" >&2; exit 1; }
+done
 exec 9>"$LOCK_FILE"
 flock -n 9 || { echo "A deployment is already running"; exit 0; }
 
@@ -25,8 +28,16 @@ fi
 git reset --hard "$target"
 docker compose --env-file "$ENV_FILE" up -d --build --remove-orphans
 
-for _ in {1..18}; do
-  if curl -fsS --max-time 5 http://127.0.0.1:4600/api/health >/dev/null; then
+# API va uchala ilova javob berayotganini tekshirish.
+healthy() {
+  curl -fsS --max-time 5 http://127.0.0.1:4600/api/health >/dev/null &&
+    curl -fsS --max-time 5 -o /dev/null http://127.0.0.1:4602/ &&
+    curl -fsS --max-time 5 -o /dev/null http://127.0.0.1:4601/user &&
+    curl -fsS --max-time 5 -o /dev/null -H 'Host: admin.bees.uz' http://127.0.0.1:4603/
+}
+
+for _ in {1..36}; do
+  if healthy; then
     printf '%s\n' "$target" > "$DEPLOY_STATE"
     echo "Deployed: $target"
     exit 0
@@ -34,5 +45,6 @@ for _ in {1..18}; do
   sleep 5
 done
 
-echo "Containers started but API health check failed" >&2
+echo "Containers started but health check failed (api/frontend/webapp/admin)" >&2
+docker compose --env-file "$ENV_FILE" ps >&2
 exit 1

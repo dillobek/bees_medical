@@ -1,0 +1,164 @@
+/**
+ * Bee's Medical API klienti. Har bir so'rovga botning API kaliti qo'shiladi:
+ *   X-API-Key: <API_KEY>
+ * Bot bazaga to'g'ridan-to'g'ri ulanmaydi — hamma ma'lumot shu klient orqali.
+ */
+
+export type Language = 'UZ' | 'RU';
+export type AppointmentStatus = 'PENDING' | 'ACCEPTED' | 'COMPLETED' | 'CANCELLED';
+
+export interface Named {
+  id: string;
+  nameUz: string;
+  nameRu: string;
+}
+
+export interface BotUser {
+  id: string;
+  phone: string;
+  firstName: string | null;
+  lastName: string | null;
+  language: Language;
+}
+
+export interface Doctor {
+  id: string;
+  firstName: string;
+  lastName: string;
+  price: number;
+  specialty: Named | null;
+  clinic: Named | null;
+}
+
+export interface Slot {
+  start: string;
+  end: string;
+}
+
+export interface Appointment {
+  id: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  status: AppointmentStatus;
+  finalPrice: number | null;
+  doctor: Doctor;
+  diagnosis: { description: string; prescription: string | null } | null;
+}
+
+export interface Diagnosis {
+  id: string;
+  description: string;
+  prescription: string | null;
+  createdAt: string;
+  doctor: { firstName: string; lastName: string };
+  appointment: { finalPrice: number | null } | null;
+}
+
+export class ApiError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+export class BeesApi {
+  constructor(
+    private readonly baseUrl: string,
+    private readonly apiKey: string,
+    private readonly timeoutMs = 10_000,
+  ) {}
+
+  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const res = await fetch(`${this.baseUrl.replace(/\/$/, '')}/api/internal/bot${path}`, {
+      method,
+      headers: {
+        'x-api-key': this.apiKey,
+        accept: 'application/json',
+        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(this.timeoutMs),
+    });
+    const text = await res.text();
+    const data = text ? JSON.parse(text) : null;
+    if (!res.ok) {
+      const message = Array.isArray(data?.message) ? data.message.join(', ') : data?.message || res.statusText;
+      throw new ApiError(res.status, String(message));
+    }
+    return data as T;
+  }
+
+  private id(value: string | number) {
+    return encodeURIComponent(String(value));
+  }
+
+  // Foydalanuvchi
+  async findUser(telegramId: number) {
+    return (await this.request<{ user: BotUser | null }>('GET', `/users/${this.id(telegramId)}`)).user;
+  }
+
+  async registerUser(data: { telegramId: number; phone: string; firstName?: string; lastName?: string; language: Language }) {
+    return (await this.request<{ user: BotUser }>('POST', '/users', { ...data, telegramId: String(data.telegramId) })).user;
+  }
+
+  setLanguage(telegramId: number, language: Language) {
+    return this.request<{ ok: true }>('PATCH', `/users/${this.id(telegramId)}/language`, { language });
+  }
+
+  // Katalog
+  regions() {
+    return this.request<Named[]>('GET', '/regions');
+  }
+
+  clinics(regionId: string) {
+    return this.request<Named[]>('GET', `/regions/${this.id(regionId)}/clinics`);
+  }
+
+  specialties(clinicId: string) {
+    return this.request<Named[]>('GET', `/clinics/${this.id(clinicId)}/specialties`);
+  }
+
+  doctors(clinicId: string, specialtyId?: string) {
+    const query = specialtyId ? `?specialtyId=${this.id(specialtyId)}` : '';
+    return this.request<Doctor[]>('GET', `/clinics/${this.id(clinicId)}/doctors${query}`);
+  }
+
+  doctor(doctorId: string) {
+    return this.request<Doctor>('GET', `/doctors/${this.id(doctorId)}`);
+  }
+
+  slots(doctorId: string, date: string) {
+    return this.request<Slot[]>('GET', `/doctors/${this.id(doctorId)}/slots?date=${this.id(date)}`);
+  }
+
+  // Navbatlar
+  createAppointment(data: { telegramId: number; doctorId: string; date: string; startTime: string; endTime: string }) {
+    return this.request<{ id: string; status: AppointmentStatus }>('POST', '/appointments', {
+      ...data,
+      telegramId: String(data.telegramId),
+    });
+  }
+
+  appointments(telegramId: number) {
+    return this.request<Appointment[]>('GET', `/users/${this.id(telegramId)}/appointments`);
+  }
+
+  cancelAppointment(telegramId: number, appointmentId: string) {
+    return this.request<{ ok: true }>('POST', `/users/${this.id(telegramId)}/appointments/${this.id(appointmentId)}/cancel`);
+  }
+
+  diagnoses(telegramId: number) {
+    return this.request<Diagnosis[]>('GET', `/users/${this.id(telegramId)}/diagnoses`);
+  }
+
+  // Klinika CRM kabinetini bog'lash
+  async linkCrm(linkId: string, chatId: number, telegramUserId: number) {
+    return (
+      await this.request<{ status: 'linked' | 'expired' | 'not_found' }>('POST', '/crm-link', {
+        linkId,
+        chatId: String(chatId),
+        telegramUserId: String(telegramUserId),
+      })
+    ).status;
+  }
+}

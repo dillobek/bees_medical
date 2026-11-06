@@ -1,0 +1,82 @@
+import { IsEnum, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Language } from '@prisma/client';
+
+const TELEGRAM_ID = /^-?\d{1,20}$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export class BotRegisterUserDto {
+  @ApiProperty({ example: '123456789' })
+  @Matches(TELEGRAM_ID)
+  telegramId: string;
+
+  @ApiProperty({ example: '+998901234567' })
+  @IsString()
+  @Matches(/^\+\d{7,15}$/, { message: 'Telefon raqam noto‘g‘ri' })
+  phone: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  firstName?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  lastName?: string;
+
+  @ApiPropertyOptional({ enum: Language })
+  @IsEnum(Language)
+  @IsOptional()
+  language?: Language;
+}
+
+export class BotLanguageDto {
+  @ApiProperty({ enum: Language })
+  @IsEnum(Language)
+  language: Language;
+}
+
+export class BotCreateAppointmentDto {
+  @ApiProperty({ example: '123456789' })
+  @Matches(TELEGRAM_ID)
+  telegramId: string;
+
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  doctorId: string;
+
+  @ApiProperty({ example: '2026-11-10' })
+  @Matches(DATE)
+  date: string;
+
+  @ApiProperty({ example: '09:00' })
+  @Matches(TIME)
+  startTime: string;
+
+  @ApiProperty({ example: '09:30' })
+  @Matches(TIME)
+  endTime: string;
+}
+
+export class BotCrmLinkDto {
+  @ApiProperty()
+  @Matches(/^[0-9a-f-]{36}$/i)
+  linkId: string;
+
+  @ApiProperty({ description: 'Telegram chat id' })
+  @Matches(TELEGRAM_ID)
+  chatId: string;
+
+  @ApiProperty({ description: 'Telegram user id' })
+  @Matches(TELEGRAM_ID)
+  telegramUserId: string;
+}
+
+export const isTelegramId = (value: string) => TELEGRAM_ID.test(value);
+export const isDate = (value: string) => DATE.test(value);

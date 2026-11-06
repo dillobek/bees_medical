@@ -1,0 +1,119 @@
+import {
+  Body,
+  CanActivate,
+  Controller,
+  ExecutionContext,
+  ForbiddenException,
+  Get,
+  Injectable,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
+import { Public } from '../common/security';
+import { InternalBotService } from './internal-bot.service';
+import { BotCreateAppointmentDto, BotCrmLinkDto, BotLanguageDto, BotRegisterUserDto } from './internal-bot.dto';
+
+/**
+ * Faqat bot kaliti (API_KEY_BOT) bilan kelgan so'rovlar o'tadi.
+ * Kalitlar sozlanmagan development rejimida ham bu endpointlar yopiq qoladi.
+ */
+@Injectable()
+export class BotClientGuard implements CanActivate {
+  canActivate(context: ExecutionContext): boolean {
+    const req = context.switchToHttp().getRequest();
+    if (req.apiClient !== 'bot') throw new ForbiddenException('Faqat bot servisi uchun');
+    return true;
+  }
+}
+
+@ApiTags('Internal: Bot')
+@ApiSecurity('api-key')
+@Controller('internal/bot')
+// JWT talab qilinmaydi — bot o'zini API kaliti bilan tanitadi.
+@Public()
+@UseGuards(BotClientGuard)
+export class InternalBotController {
+  constructor(private readonly service: InternalBotService) {}
+
+  @Get('users/:telegramId')
+  @ApiOperation({ summary: 'Telegram ID bo‘yicha foydalanuvchi' })
+  findUser(@Param('telegramId') telegramId: string) {
+    return this.service.findUser(telegramId);
+  }
+
+  @Post('users')
+  @ApiOperation({ summary: 'Bot orqali ro‘yxatdan o‘tish (kontakt ulashilgandan keyin)' })
+  register(@Body() dto: BotRegisterUserDto) {
+    return this.service.registerUser(dto);
+  }
+
+  @Patch('users/:telegramId/language')
+  @ApiOperation({ summary: 'Foydalanuvchi tilini o‘zgartirish' })
+  setLanguage(@Param('telegramId') telegramId: string, @Body() dto: BotLanguageDto) {
+    return this.service.setLanguage(telegramId, dto.language);
+  }
+
+  @Get('users/:telegramId/appointments')
+  @ApiOperation({ summary: 'Foydalanuvchi navbatlari (oxirgi 10 ta)' })
+  appointments(@Param('telegramId') telegramId: string) {
+    return this.service.userAppointments(telegramId);
+  }
+
+  @Post('users/:telegramId/appointments/:appointmentId/cancel')
+  @ApiOperation({ summary: 'Foydalanuvchi o‘z navbatini bekor qiladi' })
+  cancel(@Param('telegramId') telegramId: string, @Param('appointmentId') appointmentId: string) {
+    return this.service.cancelAppointment(telegramId, appointmentId);
+  }
+
+  @Get('users/:telegramId/diagnoses')
+  @ApiOperation({ summary: 'Foydalanuvchi tashxislari (oxirgi 10 ta)' })
+  diagnoses(@Param('telegramId') telegramId: string) {
+    return this.service.userDiagnoses(telegramId);
+  }
+
+  @Get('regions')
+  regions() {
+    return this.service.regions();
+  }
+
+  @Get('regions/:regionId/clinics')
+  clinics(@Param('regionId') regionId: string) {
+    return this.service.clinicsByRegion(regionId);
+  }
+
+  @Get('clinics/:clinicId/specialties')
+  specialties(@Param('clinicId') clinicId: string) {
+    return this.service.specialtiesByClinic(clinicId);
+  }
+
+  @Get('clinics/:clinicId/doctors')
+  doctors(@Param('clinicId') clinicId: string, @Query('specialtyId') specialtyId?: string) {
+    return this.service.doctorsByClinic(clinicId, specialtyId);
+  }
+
+  @Get('doctors/:doctorId')
+  doctor(@Param('doctorId') doctorId: string) {
+    return this.service.doctor(doctorId);
+  }
+
+  @Get('doctors/:doctorId/slots')
+  slots(@Param('doctorId') doctorId: string, @Query('date') date: string) {
+    return this.service.freeSlots(doctorId, date);
+  }
+
+  @Post('appointments')
+  @ApiOperation({ summary: 'Bot orqali navbat olish' })
+  createAppointment(@Body() dto: BotCreateAppointmentDto) {
+    return this.service.createAppointment(dto);
+  }
+
+  @Post('crm-link')
+  @ApiOperation({ summary: 'Klinika CRM kabinetini Telegramga bog‘lash' })
+  crmLink(@Body() dto: BotCrmLinkDto) {
+    return this.service.linkCrmAccount(dto);
+  }
+}

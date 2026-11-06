@@ -1,6 +1,5 @@
 import Image from "next/image";
 import Link from "next/link";
-import { headers } from "next/headers";
 import {
   ArrowRight,
   Building2,
@@ -14,31 +13,10 @@ import {
   Stethoscope,
   Users,
 } from "lucide-react";
-import AdminPage from "./admin/page";
-import DoctorPage from "./doctor/page";
-import NursePage from "./nurse/page";
-
-const DOMAIN_MAP = {
-  landing: "bees.uz",
-  admin: "admin.bees.uz",
-  owner: "sir.bees.uz",
-  doctor: "my.bees.uz",
-  nurse: "ham.bees.uz",
-} as const;
 
 const TELEGRAM_BOT_URL = "https://t.me/BeesUz_bot";
-
-function detectPortal(hostname: string) {
-  const host = hostname.toLowerCase().split(":")[0];
-
-  if (host === "admin.bees.uz" || host.startsWith("ad.")) return "admin";
-  if (host.startsWith("sir.")) return "owner";
-  if (host === "my.bees.uz" || host.startsWith("mis.")) return "doctor";
-  if (host.startsWith("ham.")) return "nurse";
-  if (host === "bees.uz" || host === "www.bees.uz") return "landing";
-
-  return "landing";
-}
+// Bemorlar ilovasi (Telegram Mini App) alohida domenda ishlaydi.
+const WEBAPP_URL = "https://web.bees.uz/user";
 
 const services = [
   {
@@ -71,29 +49,6 @@ const steps = [
 ];
 
 export default function HomePage() {
-  const requestHeaders = headers();
-  const host =
-    requestHeaders.get("x-forwarded-host") ||
-    requestHeaders.get("host") ||
-    "";
-  const portal = detectPortal(host);
-
-  if (portal === "admin") {
-    return <AdminPage loginMode="founder" domainHint={DOMAIN_MAP.admin} />;
-  }
-
-  if (portal === "owner") {
-    return <AdminPage loginMode="owner" domainHint={DOMAIN_MAP.owner} />;
-  }
-
-  if (portal === "doctor") {
-    return <DoctorPage domainHint={DOMAIN_MAP.doctor} />;
-  }
-
-  if (portal === "nurse") {
-    return <NursePage domainHint={DOMAIN_MAP.nurse} />;
-  }
-
   return (
     <main className="min-h-screen bg-white font-sans text-ink-950">
       <section className="mx-auto max-w-[1440px] px-4 pb-10 pt-4 sm:px-8">
@@ -116,7 +71,7 @@ export default function HomePage() {
             </nav>
 
             <Link
-              href="/user"
+              href={WEBAPP_URL}
               className="group relative overflow-hidden rounded-2xl bg-gold-gradient px-6 py-3 text-sm font-bold text-ink-950 shadow-glow transition hover:-translate-y-0.5 hover:shadow-glow-lg"
             >
               <span className="relative z-10">Kirish / Ro'yxatdan o'tish</span>
@@ -243,7 +198,7 @@ export default function HomePage() {
             <h2 className="text-2xl font-black">Bee's Medical bilan sog'lom kelajakka qadam qo'ying</h2>
             <p className="mt-2 text-ink-800/80">Bugun boshlang va barcha imkoniyatlardan foydalaning.</p>
           </div>
-          <Link href="/user" className="rounded-2xl bg-ink-950 px-8 py-4 text-center text-sm font-bold text-white shadow-premium transition hover:-translate-y-0.5 hover:bg-black">
+          <Link href={WEBAPP_URL} className="rounded-2xl bg-ink-950 px-8 py-4 text-center text-sm font-bold text-white shadow-premium transition hover:-translate-y-0.5 hover:bg-black">
             Ro'yxatdan o'tish
           </Link>
         </div>
