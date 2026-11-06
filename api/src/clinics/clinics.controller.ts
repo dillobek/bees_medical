@@ -9,6 +9,12 @@ import { ClinicsService } from './clinics.service';
 export class ClinicsController {
   constructor(private readonly clinicsService: ClinicsService) {}
 
+  @Get('regions/public')
+  @ApiOperation({ summary: 'List regions for the public WebApp filters' })
+  findPublicRegions() {
+    return this.clinicsService.findPublicRegions();
+  }
+
   @Get('by-region/:regionId')
   @ApiOperation({ summary: 'List clinics by region (for user/bot)' })
   findByRegion(@Param('regionId') regionId: string) {

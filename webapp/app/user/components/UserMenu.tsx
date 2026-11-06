@@ -37,6 +37,7 @@ import AppointmentsList from './AppointmentsList';
 import DiagnosesList from './DiagnosesList';
 import ChildrenPage from './ChildrenPage';
 import BeesPlusPage from './BeesPlusPage';
+import CategoriesPage from './CategoriesPage';
 import { getActiveDoctorByTelegramId, getClinicDetail, getUserBeesPlusStatus, getUserDiagnoses, getUserNotifications, readUserNotification } from '../../../lib/api';
 import BeCoinWallet from './BeCoinWallet';
 import SupportCenter from './SupportCenter';
@@ -51,7 +52,7 @@ const DoctorWorkspace = dynamic(() => import('../../../features/doctor/DoctorWor
   loading: () => <div className="min-h-[var(--tg-viewport-height,100dvh)] bg-[#f2f2f2]" />,
 });
 
-type MenuView = 'home' | 'beesplus' | 'doctors' | 'services' | 'clinicportal' | 'paidchat' | 'doctorsubscription' | 'booking' | 'profile' | 'appointments' | 'diagnoses' | 'children' | 'becoin' | 'support' | 'doctorpanel';
+type MenuView = 'home' | 'beesplus' | 'categories' | 'doctors' | 'services' | 'clinicportal' | 'paidchat' | 'doctorsubscription' | 'booking' | 'profile' | 'appointments' | 'diagnoses' | 'children' | 'becoin' | 'support' | 'doctorpanel';
 
 const SEEN_KEY = (userId: string) => `seen_diagnoses_${userId}`;
 
@@ -238,6 +239,15 @@ export default function UserMenu({ user, lang, onLogout, onLanguageChange }: Use
   const pageClass = 'min-h-[var(--tg-viewport-height,100dvh)] overflow-x-hidden bg-white text-slate-950 dark:bg-slate-950 dark:text-slate-100 pb-[calc(5rem+env(safe-area-inset-bottom))]';
   const contentClass = 'animate-telegram-page p-4';
 
+  if (view === 'categories') return (
+    <div className={pageClass}>
+      <div className="animate-telegram-page">
+        <CategoriesPage lang={lang} onBack={goBack} onSelect={(id) => { handleNavigate('doctors'); setInitialSpecialty(id); }} />
+      </div>
+      <BottomNavigation view={view} setView={(v) => handleNavigate(v, false)} lang={lang} />
+    </div>
+  );
+
   if (view === 'beesplus') return (
     <BeesPlusPage
       user={user}
@@ -358,18 +368,7 @@ export default function UserMenu({ user, lang, onLogout, onLanguageChange }: Use
 
   if (view === 'profile') return (
     <div className={pageClass}>
-      <header className="mx-auto flex max-w-md items-center px-5 pb-3 pt-5">
-        <div className="flex flex-1 items-center">
-          <BrandLogo src={clinicBrand?.logoUrl} alt={clinicBrand?.nameUz} />
-        </div>
-        {linkedDoctor && <button type="button" onClick={openDoctorPanel} aria-label="Shifokor boshqaruvi" className="grid h-10 w-10 place-items-center rounded-xl text-slate-700 transition hover:bg-amber-50 dark:text-slate-200 dark:hover:bg-amber-400/10">
-          <Stethoscope className="h-5 w-5" />
-        </button>}
-        <button type="button" onClick={() => setShowNotifications(true)} aria-label="Bildirishnomalar" className="relative grid h-10 w-10 place-items-center">
-          <Bell className="h-6 w-6" />
-        </button>
-      </header>
-      <div className={contentClass}>
+      <div className="animate-telegram-page">
         <ProfilePage user={user} lang={lang} beesPlusActive={beesPlusActive} linkedDoctor={linkedDoctor} onOpenDoctorPanel={openDoctorPanel} theme={theme} onThemeChange={changeTheme} onLogout={onLogout} onNavigate={handleNavigate} onLanguageChange={onLanguageChange} />
       </div>
       <BottomNavigation view={view} setView={(v) => handleNavigate(v, false)} lang={lang} />
@@ -504,7 +503,7 @@ function BottomNavigation({ view, setView, lang }: { view: MenuView; setView: (v
   ];
   const visibleItems = clinicMode ? items.filter((item) => item.key !== 'paidchat') : items;
   const activeKey: MenuView = view === 'booking' ? 'doctors'
-    : view === 'clinicportal' || view === 'services' ? 'home'
+    : view === 'clinicportal' || view === 'services' || view === 'categories' ? 'home'
     : view === 'doctorsubscription' ? 'paidchat'
     : ['diagnoses', 'children', 'support', 'becoin'].includes(view) ? 'profile'
     : view;

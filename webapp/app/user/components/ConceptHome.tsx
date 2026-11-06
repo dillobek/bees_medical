@@ -203,7 +203,7 @@ export default function ConceptHome({
       {/* Mutaxassisliklar — gorizontal surish */}
       {specialties.length > 0 && (
         <section className="mt-7">
-          <SectionTitle title={tr(lang, 'Mutaxassisliklar', 'Специальности')} all={tr(lang, 'Barchasi', 'Все')} onAll={() => onNavigate('doctors')} />
+          <SectionTitle title={tr(lang, 'Mutaxassisliklar', 'Специальности')} all={tr(lang, 'Barchasi', 'Все')} onAll={() => onNavigate('categories')} />
           <div className="bm-scroll-x -mx-5 flex gap-2.5 overflow-x-auto px-5 pb-1 [scroll-padding:0_20px]">
             {specialties.map((s, i) => (
               <button key={s.id} type="button" onClick={() => onSpecialtySelect(s.id)} className="flex w-[112px] shrink-0 flex-col gap-3 rounded-[20px_20px_20px_6px] bg-[#f4f4f1] px-3 py-3.5 text-left active:scale-[.97] dark:bg-slate-900">

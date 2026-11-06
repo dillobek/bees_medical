@@ -5,6 +5,13 @@ import { PrismaService } from '../common/prisma.service';
 export class ClinicsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async findPublicRegions() {
+    return this.prisma.region.findMany({
+      select: { id: true, nameUz: true, nameRu: true },
+      orderBy: { nameUz: 'asc' },
+    });
+  }
+
   async findByRegion(regionId: string) {
     return this.prisma.clinic.findMany({
       where: { regionId },

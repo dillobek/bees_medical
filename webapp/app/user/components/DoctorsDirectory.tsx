@@ -39,17 +39,15 @@ export default function DoctorsDirectory({ lang, onBook, filtersOpen: controlled
 
   useEffect(() => {
     const initData = (window as any).Telegram?.WebApp?.initData || '';
-    const requests = scopedClinicId && initData
-      ? Promise.all([getClinicWebappOverview(scopedClinicId, initData), Promise.resolve({ data: [] })])
-      : Promise.all([getPublicDoctors(), getPublicRegions()]);
-    requests
-      .then(([doctorResponse, regionResponse]) => {
-        setDoctors(scopedClinicId && initData ? doctorResponse.data?.doctors || [] : doctorResponse.data || []);
-        setRegions(regionResponse.data || []);
-      })
-      .catch(() => {
-        setDoctors([]);
-        setRegions([]);
+    // Har biri alohida: viloyatlar yuklanmasa ham shifokorlar ko'rinishi kerak.
+    const doctorRequest = scopedClinicId && initData
+      ? getClinicWebappOverview(scopedClinicId, initData).then((r) => r.data?.doctors || [])
+      : getPublicDoctors().then((r) => r.data || []);
+    const regionRequest = scopedClinicId && initData ? Promise.resolve([]) : getPublicRegions().then((r) => r.data || []);
+    Promise.allSettled([doctorRequest, regionRequest])
+      .then(([doctorResult, regionResult]) => {
+        setDoctors(doctorResult.status === 'fulfilled' ? doctorResult.value : []);
+        setRegions(regionResult.status === 'fulfilled' ? regionResult.value : []);
       })
       .finally(() => setLoading(false));
   }, [scopedClinicId]);
