@@ -110,7 +110,7 @@ export default function BeesPlusPage({ user, lang, onBack, onOpenDoctorSubscript
 
   const startPurchase = () => {
     if (plansLoading) return;
-    if (!plans.length) { toast.error(tr(lang, 'Hozircha faol paket yo‘q', 'Сейчас нет активных пакетов')); return; }
+    if (!plans.length) { toast.error(tr(lang, 'Hozircha faol paket yo‘q', 'Сейчас нет активных пакетов'), { id: 'no-plans' }); return; }
     if (plans.length === 1) pickPlan(plans[0]); else setStep('plan');
   };
 
@@ -287,7 +287,10 @@ export default function BeesPlusPage({ user, lang, onBack, onOpenDoctorSubscript
               {tab === 'family' ? (
                 <>
                   <div className="mb-2.5 flex items-baseline justify-between"><span className="text-sm text-[#a3a39b]">{tr(lang, 'Har bir kishi uchun', 'За одного человека')}</span><span className="text-xl font-bold">{money(price)} {tr(lang, "so'm / oy", 'сум / мес')}</span></div>
-                  <GoldButton onClick={startPurchase} disabled={plansLoading}>{activeApp ? tr(lang, "Yana a'zo qo'shish", 'Добавить участников') : tr(lang, "Obuna bo'lish", 'Подписаться')}<ArrowRight className="h-[18px] w-[18px]" /></GoldButton>
+                  {!plansLoading && !plans.length && (
+                    <p className="mb-2.5 rounded-[14px_14px_14px_4px] bg-white/[.06] px-3.5 py-2.5 text-center text-[13px] text-[#a3a39b]">{tr(lang, "Obuna tez orada ochiladi — hozircha faol paket yo'q.", 'Подписка скоро откроется — активных пакетов пока нет.')}</p>
+                  )}
+                  <GoldButton onClick={startPurchase} disabled={plansLoading || !plans.length}>{activeApp ? tr(lang, "Yana a'zo qo'shish", 'Добавить участников') : tr(lang, "Obuna bo'lish", 'Подписаться')}<ArrowRight className="h-[18px] w-[18px]" /></GoldButton>
                 </>
               ) : (
                 <GoldButton onClick={onOpenDoctorSubscription}>{tr(lang, 'Shifokorni tanlash', 'Выбрать врача')}<ArrowRight className="h-[18px] w-[18px]" /></GoldButton>
