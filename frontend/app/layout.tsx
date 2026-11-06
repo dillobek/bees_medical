@@ -14,8 +14,8 @@ const premiumFont = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: 'Bees - Tibbiy navbat tizimi',
-  description: 'Online tibbiy navbat olish tizimi',
+  title: "Bee's Medical — shifokorga navbat Telegramda",
+  description: "Hudud, klinika, shifokor va bo'sh vaqtni tanlang — navbat bir daqiqada. Bemorlar, shifokorlar va klinikalar uchun platforma.",
   icons: {
     icon: '/logo.jpg',
   },

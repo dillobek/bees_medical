@@ -1,0 +1,713 @@
+/* Bee's Medical — landing.
+   Shakl tili logodan olingan: "B" harfi uch burchagi yumaloq, bittasi o'tkir
+   ikki bo'lakdan iborat. Shu "bo'lak" shakli sahifa bo'ylab takrorlanadi. */
+
+.page {
+  --honey: #f2c200;
+  --honey-deep: #d9ad00;
+  --graphite: #1e1e1e;
+  --paper: #ffffff;
+  --pollen: #fff6d1;
+  --stone: #5f5f5a;
+  --hair: #e7e4da;
+  --tg: #2aabee;
+  --tg-bg: #e7eef5;
+
+  --r: 28px;
+  --petal-tl: var(--r) var(--r) var(--r) 0; /* logodagi yuqori bo'lak */
+  --petal-br: 0 var(--r) var(--r) var(--r); /* logodagi pastki bo'lak */
+
+  background: var(--paper);
+  color: var(--graphite);
+  font-family: var(--font-jost), ui-sans-serif, system-ui, sans-serif;
+  font-size: 18px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+.wrap {
+  width: min(1200px, 100% - 40px);
+  margin-inline: auto;
+}
+
+.page a:focus-visible {
+  outline: 3px solid var(--graphite);
+  outline-offset: 3px;
+}
+
+/* ── Header ─────────────────────────────────────── */
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding-block: 20px;
+}
+
+.logo {
+  display: block;
+  width: 150px;
+  height: auto;
+}
+
+.nav {
+  display: flex;
+  gap: 32px;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.nav a {
+  color: var(--graphite);
+  text-decoration: none;
+  padding-block: 4px;
+  border-bottom: 2px solid transparent;
+}
+
+.nav a:hover {
+  border-bottom-color: var(--honey);
+}
+
+/* ── Buttons ────────────────────────────────────── */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 26px;
+  border-radius: 18px 18px 18px 0;
+  font-size: 17px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: transform 160ms ease, background-color 160ms ease;
+}
+
+.btn:hover {
+  transform: translateY(-1px);
+}
+
+.btnHoney {
+  background: var(--honey);
+  color: var(--graphite);
+}
+
+.btnHoney:hover {
+  background: var(--honey-deep);
+}
+
+.btnDark {
+  background: var(--graphite);
+  color: var(--paper);
+}
+
+.btnDark:hover {
+  background: #000;
+}
+
+.btnGhost {
+  color: var(--graphite);
+  box-shadow: inset 0 0 0 2px var(--graphite);
+}
+
+.btnGhost:hover {
+  background: var(--graphite);
+  color: var(--paper);
+}
+
+.btnSmall {
+  min-height: 44px;
+  padding: 0 20px;
+  font-size: 15px;
+}
+
+/* ── Hero ───────────────────────────────────────── */
+
+.hero {
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr;
+  align-items: center;
+  gap: 48px;
+  padding-block: 56px 96px;
+}
+
+.heroTitle {
+  margin: 0;
+  font-size: clamp(44px, 6.2vw, 84px);
+  line-height: 0.98;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  max-width: 11ch;
+}
+
+.heroLead {
+  margin: 28px 0 0;
+  max-width: 34ch;
+  font-size: 21px;
+  line-height: 1.55;
+  color: var(--stone);
+}
+
+.heroActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 40px;
+}
+
+.heroNote {
+  margin: 20px 0 0;
+  font-size: 15px;
+  color: var(--stone);
+}
+
+/* Telefon ortidagi logo shakllari */
+.stage {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  min-height: 540px;
+}
+
+.petalHoney,
+.petalDark {
+  position: absolute;
+}
+
+.petalHoney {
+  width: 300px;
+  height: 300px;
+  top: 10px;
+  left: 4%;
+  background: var(--honey);
+  border-radius: 150px 150px 150px 0;
+}
+
+.petalDark {
+  width: 260px;
+  height: 260px;
+  bottom: 0;
+  right: 4%;
+  background: var(--graphite);
+  border-radius: 0 130px 130px 130px;
+}
+
+/* ── Phone + Telegram chat mock ─────────────────── */
+
+.phone {
+  position: relative;
+  z-index: 1;
+  width: 320px;
+  margin-top: 36px;
+  padding: 12px;
+  border-radius: 44px;
+  background: var(--graphite);
+  box-shadow: 0 40px 80px -30px rgba(30, 30, 30, 0.55);
+}
+
+.screen {
+  overflow: hidden;
+  border-radius: 34px;
+  background: var(--tg-bg);
+  font-family: -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.chatTop {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 16px 12px;
+  background: var(--paper);
+  border-bottom: 1px solid #dde3ea;
+}
+
+.chatAvatar {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--honey);
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--graphite);
+}
+
+.chatName {
+  font-weight: 600;
+  color: #000;
+}
+
+.chatStatus {
+  font-size: 12px;
+  color: #8a9aa9;
+}
+
+.chatBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 400px;
+  padding: 14px 10px 16px;
+}
+
+.msg {
+  max-width: 86%;
+  padding: 8px 12px;
+  border-radius: 14px 14px 14px 4px;
+  background: var(--paper);
+  color: #000;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.06);
+}
+
+.msgUser {
+  align-self: flex-end;
+  border-radius: 14px 14px 4px 14px;
+  background: #e1ffc7;
+}
+
+.msgStrong {
+  font-weight: 600;
+}
+
+.slots {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.slot {
+  padding: 6px 0;
+  border-radius: 8px;
+  background: rgba(42, 171, 238, 0.12);
+  color: #168acd;
+  font-weight: 500;
+  text-align: center;
+  font-size: 13px;
+}
+
+.slotPicked {
+  background: var(--tg);
+  color: #fff;
+}
+
+.confirmRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.confirmRow span:first-child {
+  color: #6c7883;
+}
+
+.done {
+  font-weight: 600;
+}
+
+/* Bitta orkestrlangan ketma-ketlik: xabarlar navbat bilan paydo bo'ladi */
+.step {
+  animation: rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.s1 { animation-delay: 300ms; }
+.s2 { animation-delay: 900ms; }
+.s3 { animation-delay: 1700ms; }
+.s4 { animation-delay: 2400ms; }
+.s5 { animation-delay: 3200ms; }
+
+.slotPicked {
+  animation: pick 300ms ease both;
+  animation-delay: 1400ms;
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes pick {
+  from { background: rgba(42, 171, 238, 0.12); color: #168acd; }
+  to { background: var(--tg); color: #fff; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step,
+  .slotPicked {
+    animation: none;
+  }
+  .btn {
+    transition: none;
+  }
+}
+
+/* ── Sections ───────────────────────────────────── */
+
+.section {
+  padding-block: 80px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: clamp(34px, 4.2vw, 54px);
+  line-height: 1.05;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  max-width: 18ch;
+}
+
+.sectionLead {
+  margin: 18px 0 0;
+  max-width: 52ch;
+  color: var(--stone);
+}
+
+/* Navbat olish bosqichlari — haqiqiy ketma-ketlik, shuning uchun raqamlangan */
+.steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0;
+  margin: 56px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.stepItem {
+  position: relative;
+  padding: 0 28px 0 0;
+  counter-increment: step;
+}
+
+.stepItem::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 24px;
+  border-radius: 28px 28px 28px 0;
+  background: var(--honey);
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.stepItem:last-child::before {
+  background: var(--graphite);
+  color: var(--paper);
+}
+
+.stepItem::after {
+  content: '';
+  position: absolute;
+  top: 28px;
+  left: 72px;
+  right: 16px;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--graphite) 0 6px, transparent 6px 12px);
+  opacity: 0.25;
+}
+
+.stepItem:last-child::after {
+  display: none;
+}
+
+.stepTitle {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.stepText {
+  margin: 8px 0 0;
+  font-size: 16px;
+  color: var(--stone);
+}
+
+/* Auditoriyalar — kartochkalar emas, chiziqlar bilan ajratilgan qatorlar */
+.audiences {
+  margin-top: 40px;
+  border-top: 2px solid var(--graphite);
+}
+
+.audience {
+  display: grid;
+  grid-template-columns: 0.9fr 1.1fr;
+  gap: 48px;
+  padding-block: 48px;
+  border-bottom: 1px solid var(--hair);
+  scroll-margin-top: 24px;
+}
+
+.audienceName {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.audienceText {
+  margin: 14px 0 28px;
+  max-width: 36ch;
+  color: var(--stone);
+}
+
+.features {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px 32px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  align-content: start;
+}
+
+.feature {
+  position: relative;
+  padding-left: 26px;
+  font-size: 17px;
+  line-height: 1.45;
+}
+
+.feature::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.32em;
+  width: 12px;
+  height: 12px;
+  border-radius: 6px 6px 6px 0;
+  background: var(--honey);
+}
+
+.featureTitle {
+  display: block;
+  font-weight: 600;
+}
+
+.featureText {
+  display: block;
+  color: var(--stone);
+  font-size: 15px;
+}
+
+/* Bolalar sug'urtasi */
+.insurance {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr;
+  gap: 40px;
+  align-items: center;
+  padding: 64px;
+  border-radius: 48px 48px 48px 0;
+  background: var(--pollen);
+  overflow: hidden;
+}
+
+.insuranceArt {
+  position: relative;
+  height: 240px;
+}
+
+.insuranceArt span {
+  position: absolute;
+  display: block;
+}
+
+.insuranceArt span:nth-child(1) {
+  width: 170px;
+  height: 170px;
+  top: 0;
+  left: 20%;
+  background: var(--honey);
+  border-radius: 85px 85px 85px 0;
+}
+
+.insuranceArt span:nth-child(2) {
+  width: 120px;
+  height: 120px;
+  bottom: 0;
+  left: calc(20% + 110px);
+  background: var(--graphite);
+  border-radius: 0 60px 60px 60px;
+}
+
+.insuranceArt span:nth-child(3) {
+  width: 70px;
+  height: 70px;
+  bottom: 30px;
+  left: 8%;
+  background: var(--paper);
+  border-radius: 35px 35px 35px 0;
+}
+
+/* Yakuniy chaqiriq */
+.final {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 32px;
+  padding: 64px;
+  border-radius: 0 48px 48px 48px;
+  background: var(--graphite);
+  color: var(--paper);
+}
+
+.finalTitle {
+  margin: 0;
+  font-size: clamp(30px, 3.6vw, 46px);
+  line-height: 1.08;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  max-width: 16ch;
+}
+
+.final .btnGhost {
+  color: var(--paper);
+  box-shadow: inset 0 0 0 2px var(--paper);
+}
+
+.final .btnGhost:hover {
+  background: var(--paper);
+  color: var(--graphite);
+}
+
+/* ── Footer ─────────────────────────────────────── */
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 32px;
+  padding-block: 56px 40px;
+  margin-top: 96px;
+  border-top: 1px solid var(--hair);
+  font-size: 16px;
+}
+
+.footerLinks {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 12px 48px;
+}
+
+.footerLinks a {
+  color: var(--graphite);
+  text-decoration: none;
+}
+
+.footerLinks a:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--honey);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+.copy {
+  width: 100%;
+  margin: 24px 0 0;
+  font-size: 14px;
+  color: var(--stone);
+}
+
+/* ── Responsive ─────────────────────────────────── */
+
+@media (max-width: 1000px) {
+  .hero {
+    grid-template-columns: 1fr;
+    padding-block: 32px 64px;
+  }
+  .heroTitle {
+    max-width: 13ch;
+  }
+  .stage {
+    min-height: 0;
+    padding-bottom: 40px;
+  }
+  .steps {
+    grid-template-columns: 1fr 1fr;
+    gap: 40px 0;
+  }
+  .stepItem:nth-child(2)::after {
+    display: none;
+  }
+  .audience,
+  .insurance {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+  .insuranceArt {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .page {
+    font-size: 17px;
+  }
+  .nav {
+    display: none;
+  }
+  .logo {
+    width: 120px;
+  }
+  .heroLead {
+    font-size: 19px;
+  }
+  .heroActions .btn {
+    flex: 1 1 100%;
+  }
+  .petalHoney {
+    width: 200px;
+    height: 200px;
+    left: -20px;
+  }
+  .petalDark {
+    width: 170px;
+    height: 170px;
+    right: -20px;
+  }
+  .phone {
+    width: min(320px, 100%);
+  }
+  .section {
+    padding-block: 64px;
+  }
+  .steps {
+    grid-template-columns: 1fr;
+  }
+  .stepItem {
+    display: grid;
+    grid-template-columns: 56px 1fr;
+    column-gap: 18px;
+    padding: 0;
+  }
+  .stepItem::before {
+    grid-row: span 2;
+    margin: 0;
+  }
+  .stepItem::after {
+    display: none;
+  }
+  .features {
+    grid-template-columns: 1fr;
+  }
+  .insurance,
+  .final {
+    padding: 36px 24px;
+  }
+  .final .btn {
+    flex: 1 1 100%;
+  }
+}

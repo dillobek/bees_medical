@@ -1,288 +1,240 @@
 import Image from "next/image";
-import Link from "next/link";
-import {
-  ArrowRight,
-  Building2,
-  CalendarCheck,
-  Crown,
-  HeartPulse,
-  Mail,
-  Phone,
-  ShieldCheck,
-  Smartphone,
-  Stethoscope,
-  Users,
-} from "lucide-react";
+import { Jost } from "next/font/google";
+import s from "./landing.module.css";
 
-const TELEGRAM_BOT_URL = "https://t.me/BeesUz_bot";
-// Bemorlar ilovasi (Telegram Mini App) alohida domenda ishlaydi.
+// Logodagi geometrik shriftga yaqin bitta oila — sarlavhalar ham, matn ham.
+const jost = Jost({
+  subsets: ["latin", "cyrillic"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-jost",
+  display: "swap",
+});
+
+const BOT_URL = "https://t.me/BeesUz_bot";
 const WEBAPP_URL = "https://web.bees.uz/user";
-
-const services = [
-  {
-    title: "Shifokorlar uchun pullik obuna",
-    text: "Premium profil, bemorlar bilan oson aloqa, onlayn qabul va statistikani boshqarish.",
-    icon: Crown,
-  },
-  {
-    title: "Bolalar uchun sug'urta",
-    text: "Klinikalar tomonidan sozlanadigan paketlar va Click orqali to'lov imkoniyati.",
-    icon: ShieldCheck,
-  },
-  {
-    title: "Mobil ilova yaqinida",
-    text: "Navbatlar, tashxislar, eslatmalar va tibbiy tarix bir joyda jamlanadi.",
-    icon: Smartphone,
-  },
-  {
-    title: "Klinikalar uchun zamonaviy CRM",
-    text: "Bemorlar bazasi, qabul jadvali, to'lovlar va xodimlar uchun panellar.",
-    icon: Building2,
-  },
-];
+const DOCTOR_URL = "https://my.bees.uz";
+const CLINIC_URL = "https://sir.bees.uz";
 
 const steps = [
-  ["Ro'yxatdan o'ting", "Hisob yarating va profil ma'lumotlarini to'ldiring."],
-  ["Xizmatni tanlang", "Obuna, sug'urta yoki CRM yechimlaridan birini tanlang."],
-  ["To'lov qiling", "Click yoki klinikada to'lash usulidan foydalaning."],
-  ["Foydalaning", "Bees platformasi ish jarayonlaringizni yengillashtiradi."],
-];
+  ["Hududni tanlang", "Viloyat yoki shahar bo'yicha yaqin klinikalar chiqadi."],
+  ["Klinikani tanlang", "Har bir klinikadagi mutaxassisliklar ro'yxati bilan."],
+  ["Shifokorni tanlang", "Ism, mutaxassislik va qabul narxi oldindan ko'rinadi."],
+  ["Kun va vaqtni belgilang", "Faqat bo'sh vaqtlar ko'rsatiladi. Navbat shu zahoti olinadi."],
+] as const;
+
+const audiences = [
+  {
+    id: "bemorlar",
+    name: "Bemorlar uchun",
+    text: "Navbat, tashxis va retseptlar Telegram ichida, bitta joyda saqlanadi.",
+    cta: { label: "Mini ilovani ochish", href: WEBAPP_URL },
+    features: [
+      ["Navbat olish va bekor qilish", "Kutilayotgan navbatni bitta tugma bilan bekor qilasiz."],
+      ["Tashxis va retseptlar tarixi", "Shifokor yozgan har bir tashxis saqlanib qoladi."],
+      ["Farzandlar profili", "Bolalar uchun alohida profil va navbatlar."],
+      ["Shifokorga savol", "Qabulga bormasdan onlayn maslahat olish."],
+    ],
+  },
+  {
+    id: "shifokorlar",
+    name: "Shifokorlar uchun",
+    text: "Qabul jadvali, bemorlar va retseptlar uchun shaxsiy kabinet.",
+    cta: { label: "Shifokor kabinetiga kirish", href: DOCTOR_URL },
+    features: [
+      ["Ish jadvali va dam olish kunlari", "Bemorlar faqat bo'sh vaqtingizga yozila oladi."],
+      ["Navbatlarni boshqarish", "Qabul qilish, yakunlash va bemorni qo'lda qo'shish."],
+      ["Tashxis va retsept yozish", "Bemorga darhol uning ilovasida ko'rinadi."],
+      ["Pullik konsultatsiya va obuna", "Onlayn maslahatlar orqali qo'shimcha daromad."],
+    ],
+  },
+  {
+    id: "klinikalar",
+    name: "Klinikalar uchun",
+    text: "Shifokorlar, xodimlar va navbatlar uchun CRM. Bemorlar sizni botda topadi.",
+    cta: { label: "Klinika kabinetiga kirish", href: CLINIC_URL },
+    features: [
+      ["Shifokorlar va xodimlar", "Har bir xodimga o'z paneli va huquqlari."],
+      ["Navbatlar va bemorlar bazasi", "Bot, sayt va qabulxonadan kelgan navbatlar bir joyda."],
+      ["Laboratoriya va hamshiralar", "Tahlillar va uyga chaqiruvlar uchun alohida bo'lim."],
+      ["Sug'urta paketlari", "Bolalar uchun o'z paketlaringizni sotuvga chiqaring."],
+    ],
+  },
+] as const;
 
 export default function HomePage() {
   return (
-    <main className="min-h-screen bg-white font-sans text-ink-950">
-      <section className="mx-auto max-w-[1440px] px-4 pb-10 pt-4 sm:px-8">
-        <div className="relative overflow-hidden rounded-[42px] bg-ink-gradient text-white shadow-premium-lg">
-          {/* Subtle radial glow + noise-free gradient wash for depth */}
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(1200px_500px_at_15%_-10%,rgba(245,184,0,0.16),transparent_60%)]" />
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(900px_400px_at_100%_0%,rgba(255,255,255,0.06),transparent_55%)]" />
+    <main className={`${jost.variable} ${s.page}`}>
+      <div className={s.wrap}>
+        <header className={s.header}>
+          <a href="/" aria-label="Bee's Medical bosh sahifa">
+            <Image src="/bees-medical-logo.png" alt="Bee's Medical" width={514} height={310} className={s.logo} priority />
+          </a>
+          <nav className={s.nav} aria-label="Bo'limlar">
+            <a href="#bemorlar">Bemorlarga</a>
+            <a href="#shifokorlar">Shifokorlarga</a>
+            <a href="#klinikalar">Klinikalarga</a>
+          </nav>
+          <a href={BOT_URL} className={`${s.btn} ${s.btnDark} ${s.btnSmall}`}>
+            Botni ochish
+          </a>
+        </header>
 
-          <header className="relative z-10 flex items-center justify-between gap-4 px-6 py-6 lg:px-16">
-            <div className="flex h-[58px] w-[132px] items-center overflow-hidden rounded-2xl bg-white shadow-premium">
-              <Image src="/logo.jpg" alt="Bees Medical" width={220} height={100} className="scale-[1.35] object-contain" />
-            </div>
-
-            <nav className="hidden items-center gap-9 text-sm font-semibold text-white/75 lg:flex">
-              <a href="#services" className="transition hover:text-primary-300">Xizmatlar</a>
-              <a href="#stats" className="transition hover:text-primary-300">Afzalliklar</a>
-              <a href="#steps" className="transition hover:text-primary-300">Qanday ishlaydi</a>
-              <a href="#about" className="transition hover:text-primary-300">Biz haqimizda</a>
-              <a href="#contact" className="transition hover:text-primary-300">Kontakt</a>
-            </nav>
-
-            <Link
-              href={WEBAPP_URL}
-              className="group relative overflow-hidden rounded-2xl bg-gold-gradient px-6 py-3 text-sm font-bold text-ink-950 shadow-glow transition hover:-translate-y-0.5 hover:shadow-glow-lg"
-            >
-              <span className="relative z-10">Kirish / Ro'yxatdan o'tish</span>
-              <span className="absolute inset-0 -translate-x-full bg-sheen bg-[length:200%_100%] transition-transform duration-700 group-hover:translate-x-full" />
-            </Link>
-          </header>
-
-          <div className="relative z-10 grid gap-8 px-6 pb-10 pt-4 lg:grid-cols-[1fr_0.95fr] lg:px-16 lg:pb-16 lg:pt-14">
-            <div className="flex flex-col justify-center">
-              <span className="animate-fade-up w-fit rounded-full border border-white/15 bg-white/5 px-4 py-1.5 text-xs font-bold uppercase tracking-[0.18em] text-primary-300">
-                Bees Medical ekotizimi
-              </span>
-              <h1 className="animate-fade-up animation-delay-100 mt-5 max-w-2xl text-balance text-5xl font-black leading-[1.04] tracking-[-0.04em] sm:text-6xl lg:text-7xl">
-                Sog'liqni boshqarish endi <span className="gradient-gold-text">yanada oson</span>
-              </h1>
-              <p className="animate-fade-up animation-delay-200 mt-6 max-w-xl text-lg leading-8 text-white/65">
-                Shifokorlar uchun obuna, bolalar sug'urtasi, zamonaviy CRM va mobil ilova, barchasi Bees Medical ekotizimida.
-              </p>
-              <div className="animate-fade-up animation-delay-300 mt-9 flex flex-wrap gap-4">
-                <a
-                  href="#services"
-                  className="group inline-flex items-center gap-2 rounded-2xl bg-gold-gradient px-7 py-4 text-sm font-bold text-ink-950 shadow-glow transition hover:-translate-y-0.5 hover:shadow-glow-lg"
-                >
-                  Xizmatlar bilan tanishish
-                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-                </a>
-                <a href="#about" className="rounded-2xl border border-white/20 px-7 py-4 text-sm font-bold text-white transition hover:border-primary-300 hover:text-primary-300">
-                  Ilovamiz haqida
-                </a>
-              </div>
-              <div className="animate-fade-up animation-delay-500 mt-10 flex items-center gap-4 text-sm text-white/50">
-                <div className="flex -space-x-2">
-                  {[0, 1, 2, 3].map((item) => (
-                    <span key={item} className="h-10 w-10 rounded-full border-2 border-ink-900 bg-gold-gradient" />
-                  ))}
-                </div>
-                <span>5 000+ dan ortiq foydalanuvchi bizga ishonadi</span>
-              </div>
-            </div>
-
-            <div className="relative min-h-[520px]">
-              <div className="animate-pulse-soft absolute left-6 top-16 h-72 w-72 rounded-full bg-primary-400/90 blur-[2px]" />
-              <img
-                src="https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=760&q=85"
-                alt="Bees Medical shifokori"
-                className="animate-fade-up animation-delay-200 absolute bottom-0 left-0 z-10 h-[520px] w-full object-contain object-bottom"
-              />
-              <HeroNote className="right-2 top-8" icon={<Crown className="h-5 w-5" />} title="Shifokorlar uchun pullik obuna" text="Ko'proq imkoniyatlar, ko'proq bemorlar." />
-              <HeroNote className="right-0 top-[190px]" icon={<ShieldCheck className="h-5 w-5" />} title="Bolalar uchun sug'urta" text="Farzandingiz kelajagini biz bilan himoya qiling." />
-              <HeroNote className="right-4 top-[350px]" icon={<Smartphone className="h-5 w-5" />} title="Mobil ilova yaqinida" text="Sog'lig'ingiz doim qo'lingizda bo'ladi." />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section id="services" className="relative mx-auto max-w-[1320px] px-5 py-12 sm:px-8">
-        <SectionTitle title="Bizning" accent="xizmatlarimiz" subtitle="Siz va yaqinlaringiz uchun eng yaxshi yechimlar" />
-        <div className="mt-10 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
-          {services.map((service) => (
-            <ServiceCard key={service.title} {...service} />
-          ))}
-        </div>
-      </section>
-
-      <section id="stats" className="mx-auto max-w-[1320px] px-5 py-8 sm:px-8">
-        <div className="animate-fade-up grid gap-6 rounded-[28px] bg-gold-gradient px-8 py-10 text-center text-ink-950 shadow-glow-lg sm:grid-cols-2 lg:grid-cols-4">
-          <Stat icon={<Users className="h-7 w-7" />} value="5 000+" label="Foydalanuvchilar" />
-          <Stat icon={<Building2 className="h-7 w-7" />} value="200+" label="Hamkor klinikalar" />
-          <Stat icon={<ShieldCheck className="h-7 w-7" />} value="100 000+" label="Sug'urtalangan bolalar" />
-          <Stat icon={<CalendarCheck className="h-7 w-7" />} value="50 000+" label="Onlayn qabul" />
-        </div>
-      </section>
-
-      <section id="steps" className="mx-auto max-w-[1320px] px-5 py-16 sm:px-8">
-        <SectionTitle title="Qanday" accent="ishlaydi?" subtitle="Oddiy 4 qadamda biz bilan boshlang" />
-        <div className="mt-12 grid gap-6 lg:grid-cols-4">
-          {steps.map(([title, text], index) => (
-            <div key={title} className="surface-premium relative p-6 text-center transition-all duration-300 hover:-translate-y-1 hover:shadow-premium-lg">
-              <div className="mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-full bg-gold-gradient text-lg font-black text-ink-950 shadow-glow">
-                {index + 1}
-              </div>
-              <h3 className="font-bold text-ink-950">{title}</h3>
-              <p className="mt-3 text-sm leading-6 text-ink-400">{text}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section id="about" className="mx-auto max-w-[1320px] px-5 py-8 sm:px-8">
-        <div className="animate-fade-up relative grid overflow-hidden rounded-[34px] bg-ink-gradient text-white lg:grid-cols-[0.8fr_1fr]">
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(700px_400px_at_0%_0%,rgba(245,184,0,0.12),transparent_60%)]" />
-          <div className="relative min-h-[330px] p-8">
-            <div className="absolute left-12 top-16 h-48 w-48 rounded-full bg-primary-400/80 blur-[2px]" />
-            <div className="animate-float-soft relative z-10 mx-auto h-[360px] w-[190px] rotate-[-10deg] rounded-[34px] border-[10px] border-black bg-ink-700 p-4 shadow-2xl">
-              <div className="mb-4 h-4 w-20 rounded-full bg-white/10" />
-              <div className="rounded-2xl bg-gold-gradient p-4 text-ink-950">
-                <p className="text-xs font-semibold">Salom, Dilshoda</p>
-                <p className="mt-2 text-lg font-black">Bees app</p>
-              </div>
-              <div className="mt-4 grid grid-cols-2 gap-2">
-                {[HeartPulse, CalendarCheck, ShieldCheck, Stethoscope].map((Icon, index) => (
-                  <div key={index} className="flex h-16 items-center justify-center rounded-2xl bg-white/8 text-primary-300">
-                    <Icon className="h-5 w-5" />
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-          <div className="relative flex flex-col justify-center p-8 lg:p-14">
-            <p className="font-bold text-primary-300">Yaqinda</p>
-            <h2 className="mt-2 text-4xl font-black tracking-[-0.03em] lg:text-5xl">
-              Mobil ilovamiz <span className="gradient-gold-text">yo'lda!</span>
-            </h2>
-            <p className="mt-5 max-w-xl text-lg leading-8 text-white/60">
-              Sog'lig'ingiz va tibbiy ma'lumotlaringiz endi doim qo'lingizda bo'ladi.
+        <section className={s.hero}>
+          <div>
+            <h1 className={s.heroTitle}>Shifokorga navbat Telegram&apos;ning o&apos;zida</h1>
+            <p className={s.heroLead}>
+              Hudud, klinika, shifokor va bo&apos;sh vaqtni tanlang. Navbat bir daqiqada tayyor, ilova yuklab olish shart emas.
             </p>
+            <div className={s.heroActions}>
+              <a href={BOT_URL} className={`${s.btn} ${s.btnHoney}`}>
+                @BeesUz_bot ni ochish
+              </a>
+              <a href={WEBAPP_URL} className={`${s.btn} ${s.btnGhost}`}>
+                Mini ilovani ochish
+              </a>
+            </div>
+            <p className={s.heroNote}>Bepul. Ro&apos;yxatdan o&apos;tish uchun faqat telefon raqamingiz kerak.</p>
+          </div>
+
+          <div className={s.stage}>
+            <span className={s.petalHoney} aria-hidden="true" />
+            <span className={s.petalDark} aria-hidden="true" />
+            <ChatMock />
+          </div>
+        </section>
+      </div>
+
+      <section className={s.section} aria-labelledby="steps-title">
+        <div className={s.wrap}>
+          <h2 id="steps-title" className={s.sectionTitle}>Navbat to&apos;rt qadamda olinadi</h2>
+          <p className={s.sectionLead}>Botda ham, Mini ilovada ham jarayon bir xil. Tasdiqlangan navbat &laquo;Navbatlarim&raquo; bo&apos;limida turadi.</p>
+          <ol className={s.steps}>
+            {steps.map(([title, text]) => (
+              <li key={title} className={s.stepItem}>
+                <h3 className={s.stepTitle}>{title}</h3>
+                <p className={s.stepText}>{text}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      <section className={s.section} aria-labelledby="who-title">
+        <div className={s.wrap}>
+          <h2 id="who-title" className={s.sectionTitle}>Bitta platforma, uch xil kabinet</h2>
+          <div className={s.audiences}>
+            {audiences.map((a) => (
+              <article key={a.id} id={a.id} className={s.audience}>
+                <div>
+                  <h3 className={s.audienceName}>{a.name}</h3>
+                  <p className={s.audienceText}>{a.text}</p>
+                  <a href={a.cta.href} className={`${s.btn} ${s.btnDark} ${s.btnSmall}`}>
+                    {a.cta.label}
+                  </a>
+                </div>
+                <ul className={s.features}>
+                  {a.features.map(([title, text]) => (
+                    <li key={title} className={s.feature}>
+                      <span className={s.featureTitle}>{title}</span>
+                      <span className={s.featureText}>{text}</span>
+                    </li>
+                  ))}
+                </ul>
+              </article>
+            ))}
           </div>
         </div>
       </section>
 
-      <section className="mx-auto max-w-[1320px] px-5 py-8 sm:px-8">
-        <div className="animate-fade-up flex flex-col gap-5 rounded-[24px] bg-gold-gradient p-8 text-ink-950 shadow-glow-lg md:flex-row md:items-center md:justify-between">
+      <section className={s.wrap} aria-labelledby="insurance-title">
+        <div className={s.insurance}>
           <div>
-            <h2 className="text-2xl font-black">Bee's Medical bilan sog'lom kelajakka qadam qo'ying</h2>
-            <p className="mt-2 text-ink-800/80">Bugun boshlang va barcha imkoniyatlardan foydalaning.</p>
+            <h2 id="insurance-title" className={s.sectionTitle}>Bolalar uchun tibbiy sug&apos;urta</h2>
+            <p className={s.sectionLead}>
+              Klinikalar o&apos;z sug&apos;urta paketlarini Bee&apos;s Medical orqali taklif qiladi. Paketni Mini ilovada tanlab, Click orqali to&apos;laysiz.
+            </p>
+            <div className={s.heroActions}>
+              <a href={WEBAPP_URL} className={`${s.btn} ${s.btnDark}`}>
+                Paketlarni ko&apos;rish
+              </a>
+            </div>
           </div>
-          <Link href={WEBAPP_URL} className="rounded-2xl bg-ink-950 px-8 py-4 text-center text-sm font-bold text-white shadow-premium transition hover:-translate-y-0.5 hover:bg-black">
-            Ro'yxatdan o'tish
-          </Link>
+          <div className={s.insuranceArt} aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </div>
         </div>
       </section>
 
-      <footer id="contact" className="mt-8 bg-ink-gradient px-5 py-10 text-white sm:px-8">
-        <div className="mx-auto grid max-w-[1320px] gap-8 md:grid-cols-4">
-          <div>
-            <div className="flex h-[58px] w-[132px] items-center overflow-hidden rounded-2xl bg-white">
-              <Image src="/logo.jpg" alt="Bees Medical" width={220} height={100} className="scale-[1.35] object-contain" />
-            </div>
-            <p className="mt-4 text-sm leading-7 text-white/45">Sog'liqni boshqarishning zamonaviy ekotizimi.</p>
-          </div>
-          <FooterGroup title="Xizmatlar" items={["Shifokorlar uchun obuna", "Bolalar uchun sug'urta", "CRM tizimi", "Mobil ilova"]} />
-          <FooterGroup title="Kompaniya" items={["Biz haqimizda", "Yangiliklar", "Karyera", "Kontakt"]} />
-          <div>
-            <h3 className="font-bold text-white">Biz bilan bog'laning</h3>
-            <div className="mt-4 space-y-3 text-sm text-white/55">
-              <p className="flex items-center gap-2"><Phone className="h-4 w-4 text-primary-300" /> +998 90 123 45 67</p>
-              <p className="flex items-center gap-2"><Mail className="h-4 w-4 text-primary-300" /> info@beesmedical.uz</p>
-            </div>
+      <section className={`${s.wrap} ${s.section}`} aria-labelledby="final-title">
+        <div className={s.final}>
+          <h2 id="final-title" className={s.finalTitle}>Keyingi navbatingizni hozir oling</h2>
+          <div className={s.heroActions} style={{ marginTop: 0 }}>
+            <a href={BOT_URL} className={`${s.btn} ${s.btnHoney}`}>
+              Botni ochish
+            </a>
+            <a href={WEBAPP_URL} className={`${s.btn} ${s.btnGhost}`}>
+              Mini ilovani ochish
+            </a>
           </div>
         </div>
-      </footer>
+      </section>
+
+      <div className={s.wrap}>
+        <footer className={s.footer} style={{ marginTop: 0 }}>
+          <Image src="/bees-medical-logo.png" alt="Bee's Medical" width={514} height={310} className={s.logo} />
+          <nav className={s.footerLinks} aria-label="Havolalar">
+            <a href={BOT_URL}>Telegram bot</a>
+            <a href={DOCTOR_URL}>Shifokor kabineti</a>
+            <a href={WEBAPP_URL}>Mini ilova</a>
+            <a href={CLINIC_URL}>Klinika kabineti</a>
+          </nav>
+          <p className={s.copy}>© {new Date().getFullYear()} Bee&apos;s Medical</p>
+        </footer>
+      </div>
     </main>
   );
 }
 
-function HeroNote({ icon, title, text, className }: { icon: React.ReactNode; title: string; text: string; className: string }) {
+/** Botdagi haqiqiy oqim: vaqt tanlash -> tasdiqlash -> navbat olindi. */
+function ChatMock() {
   return (
-    <div className={`animate-float-soft absolute z-20 hidden w-[260px] rounded-3xl border border-ink-100/60 bg-white/95 p-5 text-ink-950 shadow-premium-lg backdrop-blur transition hover:-translate-y-1 lg:block ${className}`}>
-      <div className="flex gap-4">
-        <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-2xl bg-primary-50 text-primary-600">{icon}</div>
-        <div>
-          <h3 className="text-sm font-black leading-5">{title}</h3>
-          <p className="mt-2 text-xs leading-5 text-ink-400">{text}</p>
+    <div
+      className={s.phone}
+      role="img"
+      aria-label="Telegram botda navbat olish: bo'sh vaqt tanlanadi, ma'lumotlar tasdiqlanadi va navbat olinadi"
+    >
+      <div className={s.screen} aria-hidden="true">
+        <div className={s.chatTop}>
+          <span className={s.chatAvatar}>B</span>
+          <div>
+            <div className={s.chatName}>Bee&apos;s Medical</div>
+            <div className={s.chatStatus}>bot</div>
+          </div>
         </div>
-      </div>
-    </div>
-  );
-}
-
-function SectionTitle({ title, accent, subtitle }: { title: string; accent: string; subtitle: string }) {
-  return (
-    <div className="text-center">
-      <h2 className="text-4xl font-black tracking-[-0.03em] text-ink-950 lg:text-5xl">
-        {title} <span className="gradient-gold-text">{accent}</span>
-      </h2>
-      <p className="mt-4 text-ink-400">{subtitle}</p>
-    </div>
-  );
-}
-
-function ServiceCard({ title, text, icon: Icon }: { title: string; text: string; icon: React.ElementType }) {
-  return (
-    <div className="animate-fade-up group surface-premium p-8 transition-all duration-300 hover:-translate-y-2 hover:shadow-premium-lg">
-      <div className="mb-10 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary-50 text-primary-600 transition duration-300 group-hover:-rotate-3 group-hover:scale-105 group-hover:bg-gold-gradient group-hover:text-ink-950">
-        <Icon className="h-8 w-8" />
-      </div>
-      <h3 className="text-xl font-black leading-7 text-ink-950">{title}</h3>
-      <p className="mt-4 text-sm leading-7 text-ink-400">{text}</p>
-      <div className="mt-8 inline-flex h-11 w-11 items-center justify-center rounded-full bg-primary-400 text-ink-950 transition duration-300 group-hover:bg-ink-950 group-hover:text-primary-300">
-        <ArrowRight className="h-5 w-5" />
-      </div>
-    </div>
-  );
-}
-
-function Stat({ icon, value, label }: { icon: React.ReactNode; value: string; label: string }) {
-  return (
-    <div>
-      <div className="mx-auto mb-4 flex justify-center">{icon}</div>
-      <div className="text-4xl font-black">{value}</div>
-      <div className="mt-2 text-sm font-semibold text-ink-900/70">{label}</div>
-    </div>
-  );
-}
-
-function FooterGroup({ title, items }: { title: string; items: string[] }) {
-  return (
-    <div>
-      <h3 className="font-bold text-white">{title}</h3>
-      <div className="mt-4 space-y-2 text-sm text-white/50">
-        {items.map((item) => <p key={item}>{item}</p>)}
+        <div className={s.chatBody}>
+          <div className={`${s.msg} ${s.step} ${s.s1}`}>
+            🕐 Vaqtni tanlang:
+            <div className={s.slots}>
+              <span className={s.slot}>09:00</span>
+              <span className={s.slot}>09:30</span>
+              <span className={`${s.slot} ${s.slotPicked}`}>10:00</span>
+              <span className={s.slot}>11:30</span>
+              <span className={s.slot}>14:00</span>
+              <span className={s.slot}>15:30</span>
+            </div>
+          </div>
+          <div className={`${s.msg} ${s.msgUser} ${s.step} ${s.s2}`}>🕐 10:00</div>
+          <div className={`${s.msg} ${s.step} ${s.s3}`}>
+            <div className={s.msgStrong}>✅ Tasdiqlang:</div>
+            <div className={s.confirmRow}><span>Shifokor</span><span>Pediatr</span></div>
+            <div className={s.confirmRow}><span>Sana</span><span>12-noyabr</span></div>
+            <div className={s.confirmRow}><span>Vaqt</span><span>10:00 — 10:30</span></div>
+          </div>
+          <div className={`${s.msg} ${s.msgUser} ${s.step} ${s.s4}`}>✅ Ha</div>
+          <div className={`${s.msg} ${s.done} ${s.step} ${s.s5}`}>🎉 Navbat muvaffaqiyatli olindi!</div>
+        </div>
       </div>
     </div>
   );
