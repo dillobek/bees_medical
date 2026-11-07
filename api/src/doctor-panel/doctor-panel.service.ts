@@ -50,22 +50,41 @@ export class DoctorPanelService {
   /** Mini App ichida: Telegram initData imzosi tekshiriladi, shifokor telegramId bo'yicha topiladi. */
   async loginWithTelegram(initData: string) {
     const { user: tg } = verifyTelegramInitData(initData);
-    const doctor = await this.prisma.doctor.findUnique({
-      where: { telegramId: BigInt(tg.id) },
-      include: { clinic: true, specialty: true },
-    });
+    const found = await this.doctorByTelegram(String(tg.id));
+    const doctor = found ? await this.prisma.doctor.findUnique({ where: { id: found.id }, include: { clinic: true, specialty: true } }) : null;
     if (!doctor || !doctor.isActive) throw new UnauthorizedException('Bu Telegram hisobi shifokor profiliga ulanmagan');
     return this.session(doctor);
   }
 
   /** Bemor profilidagi "Shifokor paneliga o'tish" qatori uchun. */
   async findActiveByTelegram(telegramId: string) {
-    if (!/^\d{1,20}$/.test(telegramId)) return { doctor: null };
+    const found = await this.doctorByTelegram(telegramId);
+    if (!found?.isActive) return { doctor: null };
     const doctor = await this.prisma.doctor.findUnique({
-      where: { telegramId: BigInt(telegramId) },
+      where: { id: found.id },
       select: { id: true, firstName: true, lastName: true, isActive: true, specialty: { select: { nameUz: true, nameRu: true } }, clinic: { select: { nameUz: true, nameRu: true } } },
     });
-    return { doctor: doctor?.isActive ? doctor : null };
+    return { doctor };
+  }
+
+  /**
+   * Shifokorni Telegram akkaunti bo'yicha topadi: to'g'ridan-to'g'ri doctors.telegramId,
+   * yoki admin panelda biriktirilgan bot foydalanuvchisi (doctors.telegramUserId = users.id).
+   * Ikkinchi holatda telegramId ham yozib qo'yiladi (keyingi safar tezroq topiladi).
+   */
+  private async doctorByTelegram(telegramId: string) {
+    if (!/^\d{1,20}$/.test(telegramId)) return null;
+    const tgId = BigInt(telegramId);
+    const direct = await this.prisma.doctor.findUnique({ where: { telegramId: tgId }, select: { id: true, isActive: true } });
+    if (direct) return direct;
+    const user = await this.prisma.user.findUnique({ where: { telegramId: tgId }, select: { id: true, telegramUsername: true } });
+    if (!user) return null;
+    const viaUser = await this.prisma.doctor.findFirst({ where: { telegramUserId: user.id, telegramId: null }, orderBy: [{ isActive: 'desc' }, { updatedAt: 'desc' }], select: { id: true, isActive: true } });
+    if (!viaUser) return null;
+    await this.prisma.doctor
+      .update({ where: { id: viaUser.id }, data: { telegramId: tgId, isTelegramLinked: true, ...(user.telegramUsername ? { telegramUsername: user.telegramUsername } : {}) } })
+      .catch(() => undefined);
+    return viaUser;
   }
 
   // ─── Auth ───────────────────────────────────────────

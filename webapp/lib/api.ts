@@ -32,7 +32,8 @@ api.interceptors.request.use((config) => {
     const url = String(config.url || '');
     const isNurseRequest = url.includes('/nurse-panel/');
     const isNurseRefresh = url.includes('/nurse-panel/refresh');
-    const isDoctorRequest = url.includes('/doctor-panel/') || url.includes('/consultations/doctors/') || url.includes('/consultations/questions/doctors/') || url.includes('/ai-agent/doctor/');
+    // "Men shifokormanmi?" tekshiruvi bemor tokeni bilan yuboriladi.
+    const isDoctorRequest = (url.includes('/doctor-panel/') && !url.includes('/doctor-panel/by-telegram/')) || url.includes('/consultations/doctors/') || url.includes('/consultations/questions/doctors/') || url.includes('/ai-agent/doctor/');
     const isAdminRequest = url.includes('/admin/') || url.includes('/ai-agent/admin/');
     const token = isNurseRequest
       ? readToken(state?.nurseUser, isNurseRefresh ? 'refreshToken' : 'accessToken')
@@ -63,7 +64,7 @@ api.interceptors.response.use(
 
     if (!isNurseRequest) {
       const url = String(originalRequest?.url || '');
-      if (url.includes('/doctor-panel/') || url.includes('/consultations/doctors/') || url.includes('/consultations/questions/doctors/') || url.includes('/ai-agent/doctor/')) {
+      if ((url.includes('/doctor-panel/') && !url.includes('/doctor-panel/by-telegram/')) || url.includes('/consultations/doctors/') || url.includes('/consultations/questions/doctors/') || url.includes('/ai-agent/doctor/')) {
         useAuthStore.getState().clearDoctor();
       } else if (url.includes('/admin/') || url.includes('/ai-agent/admin/')) {
         useAuthStore.getState().clearAdmin();
