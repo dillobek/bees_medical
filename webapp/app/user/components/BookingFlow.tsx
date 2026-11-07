@@ -91,6 +91,8 @@ export default function BookingFlow({ user, lang, onBack, onDone, initialSelecti
   const nm = (item: any) => (lang === 'RU' ? item?.nameRu || item?.nameUz : item?.nameUz) || item?.name || '';
   const doctorName = doctor ? `${doctor.lastName || ''} ${doctor.firstName || ''}`.trim() : '';
   const date = tashkent(day).key;
+  const [bioOpen, setBioOpen] = useState(false);
+  const doctorBio = String((lang === 'RU' ? doctor?.bioru || doctor?.biouz : doctor?.biouz || doctor?.bioru) || '').trim();
   const price = Number(doctor?.firstVisitPrice || doctor?.price || 0);
 
   useEffect(() => {
@@ -291,6 +293,17 @@ export default function BookingFlow({ user, lang, onBack, onDone, initialSelecti
                 <span className="block truncate text-sm text-[#d6d6cf]">{nm(specialty || doctor.specialty)}</span>
               </div>
             </div>
+            {doctorBio && (
+              <div className="relative mt-4 rounded-[16px_16px_16px_4px] bg-white/[.07] p-3.5">
+                <span className="block text-[12px] font-semibold uppercase tracking-[0.06em] text-primary-400">{tr(lang, 'Shifokor haqida', 'О враче')}</span>
+                <p className={`mt-1.5 whitespace-pre-line break-words text-[14px] leading-[1.45] text-[#e9e9e3] ${bioOpen ? '' : 'line-clamp-4'}`}>{doctorBio}</p>
+                {doctorBio.length > 180 && (
+                  <button type="button" onClick={() => setBioOpen((v) => !v)} className="mt-1.5 text-[13px] font-semibold text-primary-400">
+                    {bioOpen ? tr(lang, 'Yig‘ish', 'Свернуть') : tr(lang, 'To‘liq o‘qish', 'Читать полностью')}
+                  </button>
+                )}
+              </div>
+            )}
             <div className="relative mt-4 grid grid-cols-3 gap-2 text-center">
               <Stat value={`${doctor.experienceYears || 0}+`} label={tr(lang, 'yil tajriba', 'лет опыта')} />
               <Stat value={`${doctor.avgServiceMin || 30}`} label={tr(lang, 'daqiqa', 'минут')} />

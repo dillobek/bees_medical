@@ -49,8 +49,8 @@ export default function DoctorContacts({ doctor, clinic, lang, dark = false }: {
         )}
       </div>
       {phones.length > 0 && (
-        <p className={`text-center text-[13px] ${sub}`}>
-          {phones.map((p) => <a key={p.value} href={`tel:${p.value.replace(/[^\d+]/g, '')}`} className="mx-1.5 whitespace-nowrap font-medium underline-offset-2 hover:underline">{p.label}: {p.value}</a>)}
+        <p className={`flex flex-wrap justify-center gap-x-3 gap-y-1 text-center text-[13px] ${sub}`}>
+          {phones.map((p) => <a key={p.value} href={`tel:${p.value.replace(/[^\d+]/g, '')}`} className="whitespace-nowrap font-medium underline-offset-2 hover:underline">{p.label}: {p.value}</a>)}
         </p>
       )}
     </div>

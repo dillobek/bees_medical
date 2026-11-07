@@ -332,7 +332,7 @@ export default function UserMenu({ user, lang, onLogout, onLanguageChange }: Use
   );
 
   if (view === 'booking') return (
-    <div className="min-h-[var(--tg-viewport-height,100dvh)] overflow-x-hidden bg-white text-[#1e1e1e] dark:bg-slate-950 dark:text-slate-100">
+    <div className="min-h-[var(--tg-viewport-height,100dvh)] overflow-x-clip bg-white text-[#1e1e1e] dark:bg-slate-950 dark:text-slate-100">
       <div className="animate-telegram-page">
         <BookingFlow
           user={user}
