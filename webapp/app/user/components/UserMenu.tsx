@@ -290,7 +290,7 @@ export default function UserMenu({ user, lang, onLogout, onLanguageChange }: Use
 
   if (view === 'services') return (
     <div className={pageClass}>
-      <div className={contentClass}><ServicesPage onNavigate={handleNavigate} clinicMode={Boolean(clinicId)} lang={lang === 'RU' ? 'ru' : 'uz'} /></div>
+      <div className="animate-telegram-page"><ServicesPage onNavigate={handleNavigate} clinicMode={Boolean(clinicId)} lang={lang === 'RU' ? 'ru' : 'uz'} userId={user?.id} /></div>
       <BottomNavigation view={view} setView={(v) => handleNavigate(v, false)} lang={lang} />
     </div>
   );
