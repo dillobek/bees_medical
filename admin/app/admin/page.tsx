@@ -6,7 +6,7 @@ import { useAuthStore } from "../../lib/store";
 import {
   Building2, Stethoscope, Tag, LayoutDashboard, CalendarCheck, Users, UserCheck, MapPin, ShieldCheck,
   Hospital, Search, Coins, CreditCard, Headphones, ScrollText, MessageCircle, UserCog, Megaphone, Calculator,
-  ReceiptText, Bot, Share2, FlaskConical, BellRing, Globe2, HousePlus, Settings2, Wallet, Plug,
+  ReceiptText, Bot, Share2, FlaskConical, BellRing, Globe2, HousePlus, Settings2, Wallet, Plug, KeyRound, UsersRound,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import PanelShell, { BeesMark, type PanelNavGroup } from "../../components/panel/PanelShell";
@@ -37,8 +37,10 @@ import CrmNotificationBell from "./components/CrmNotificationBell";
 import HomeVisitsSection from "./components/HomeVisitsSection";
 import ClinicAuditSection from "./components/ClinicAuditSection";
 import ClickSettingsSection from "./components/ClickSettingsSection";
+import NursesSection from "./components/NursesSection";
+import OwnersSection from "./components/OwnersSection";
 
-type FounderTab = "founder-dashboard" | "crm-notifications" | "prescriptions" | "engagement" | "paid-chat" | "clinics" | "clinic-bots" | "crm-accounts" | "users" | "doctors" | "specialties" | "patient-search" | "becoin" | "payments" | "click-settings" | "support" | "audit";
+type FounderTab = "founder-dashboard" | "crm-notifications" | "prescriptions" | "engagement" | "paid-chat" | "clinics" | "clinic-bots" | "crm-accounts" | "users" | "doctors" | "specialties" | "patient-search" | "becoin" | "payments" | "click-settings" | "support" | "audit" | "founder-nurses" | "owners";
 type OwnerTab = "dashboard" | "accounting" | "accountants" | "cashiers" | "prescriptions" | "doctors" | "nurses" | "staff" | "appointments" | "online-appointments" | "offline-appointments" | "home-visits" | "patients" | "laboratory" | "clinic-audit" | "bot-integration" | "website-integration" | "social-media" | "settings";
 type Tab = FounderTab | OwnerTab;
 
@@ -147,6 +149,8 @@ export default function AdminPage({ loginMode = "all", domainHint }: AdminPagePr
       {isFounder && activeTab === "becoin" && <div className="space-y-4"><CashbackSettings /><BeCoinSection /></div>}
       {isFounder && activeTab === "payments" && <PaymentsSection />}
       {isFounder && activeTab === "click-settings" && <ClickSettingsSection />}
+      {isFounder && activeTab === "founder-nurses" && <NursesSection />}
+      {isFounder && activeTab === "owners" && <OwnersSection />}
       {isFounder && activeTab === "support" && <SupportSection />}
       {isFounder && activeTab === "audit" && <AuditSection />}
 
@@ -183,11 +187,15 @@ const founderGroups: PanelNavGroup<Tab>[] = [
   ] },
   { label: "Tarmoq", icon: Building2, items: [
     { key: "clinics", label: "Klinikalar", icon: Building2, description: "Klinikalarni qo‘shing, tahrirlang yoki o‘chiring." },
-    { key: "doctors", label: "Shifokorlar", icon: Stethoscope, description: "Platformadagi barcha shifokorlar." },
     { key: "specialties", label: "Mutaxassisliklar", icon: Tag, description: "Stomatolog, pediatr va boshqa yo‘nalishlar ro‘yxati." },
     { key: "users", label: "Foydalanuvchilar", icon: Users, description: "Ro‘yxatdan o‘tgan barcha bemorlar." },
-    { key: "crm-accounts", label: "CRM kabinetlari", icon: UserCog, description: "Glavni admin, kassir, qabulxona va shifokor uchun alohida kabinetlar." },
     { key: "clinic-bots", label: "Klinika botlari", icon: Bot, description: "Klinikalarning Telegram botlariga ruxsatlar." },
+  ] },
+  { label: "Xodimlar", icon: UsersRound, items: [
+    { key: "doctors", label: "Shifokorlar", icon: Stethoscope, description: "Shifokorlarni qo‘shing, to‘liq tahrirlang, faollik va pullik xizmat ruxsatlarini boshqaring." },
+    { key: "crm-accounts", label: "CRM kabinetlari", icon: UserCog, description: "Klinika admini, kassir, qabulxona, buxgalter va boshqa xodimlar kabinetlari." },
+    { key: "founder-nurses", label: "Hamshiralar", icon: UserCheck, description: "Barcha klinikalar hamshiralari: qo‘shish, tahrirlash, parolni almashtirish." },
+    { key: "owners", label: "Klinika egalari", icon: KeyRound, description: "Klinika egalari kabinetlari: telefon va parol." },
   ] },
   { label: "Moliya", icon: Wallet, items: [
     { key: "payments", label: "To‘lovlar", icon: CreditCard, description: "To‘lovlar, qaytarishlar va provayder holatlari." },

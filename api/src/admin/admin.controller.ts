@@ -315,14 +315,6 @@ export class AdminController {
 
   // ─── Doctors (Founder yoki o‘z klinikasi menejeri) ──
 
-  @Roles(...MANAGERS)
-  @Post('doctors')
-  @ApiOperation({ summary: 'Create doctor (Owner/Founder)' })
-  createDoctor(@Body() dto: CreateDoctorDto, @CurrentActor() actor: Actor) {
-    assertClinicAccess(actor, dto.clinicId);
-    return this.adminService.createDoctor(dto);
-  }
-
   @Roles(...STAFF)
   @Get('doctors/by-clinic/:clinicId')
   @ApiOperation({ summary: 'List doctors by clinic' })
@@ -344,19 +336,6 @@ export class AdminController {
     const doctor = await this.adminService.findDoctorById(id);
     assertClinicAccess(actor, doctor.clinicId);
     return doctor;
-  }
-
-  @Roles(...MANAGERS)
-  @Put('doctors/:id')
-  @ApiOperation({ summary: 'Update doctor' })
-  async updateDoctor(@Param('id') id: string, @Body() dto: UpdateDoctorDto, @CurrentActor() actor: Actor) {
-    const doctor = await this.adminService.findDoctorById(id);
-    assertClinicAccess(actor, doctor.clinicId);
-    // Klinika menejeri shifokorni boshqa klinikaga ko‘chira olmaydi.
-    if (!isFounder(actor) && (dto as any).clinicId && (dto as any).clinicId !== doctor.clinicId) {
-      throw new ForbiddenException('Shifokorni boshqa klinikaga o‘tkazish mumkin emas');
-    }
-    return this.adminService.updateDoctor(id, dto);
   }
 
   @Roles(...MANAGERS)

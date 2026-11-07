@@ -193,9 +193,10 @@ export function PersonCell({ name, sub, avatarUrl, tone = "yellow" }: { name: Re
   const text = String(typeof name === "string" ? name : "").trim();
   const parts = text.split(/\s+/).filter(Boolean);
   const ini = ((parts[0]?.[0] || "?") + (parts[1]?.[0] || "")).toUpperCase();
+  const [broken, setBroken] = useState(false);
   return (
     <div className="flex min-w-0 items-center gap-3">
-      {avatarUrl ? <img src={avatarUrl} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover" /> : (
+      {avatarUrl && !broken ? <img src={avatarUrl} alt="" onError={() => setBroken(true)} className="h-9 w-9 shrink-0 rounded-full object-cover" /> : (
         <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-xs font-bold ${tone === "yellow" ? "bg-primary-100 text-primary-800" : "bg-ink-50 text-ink-600"}`}>{ini}</span>
       )}
       <div className="min-w-0">
