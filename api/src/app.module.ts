@@ -9,11 +9,18 @@ import { AppointmentsModule } from './appointments/appointments.module';
 import { DoctorPanelModule } from './doctor-panel/doctor-panel.module';
 import { InternalBotModule } from './internal-bot/internal-bot.module';
 import { BillingModule } from './billing/billing.module';
+import { MediaModule } from './media/media.module';
+import { SupportModule } from './support/support.module';
+import { PlansModule } from './plans/plans.module';
+import { ConsultationsModule } from './consultations/consultations.module';
+import { AiAgentModule } from './ai-agent/ai-agent.module';
+import { LeadsModule } from './leads/leads.module';
 
 @Module({
   imports: [
     CommonModule,
     BillingModule,
+    MediaModule,
     HealthModule,
     AdminModule,
     UsersModule,
@@ -22,6 +29,11 @@ import { BillingModule } from './billing/billing.module';
     AppointmentsModule,
     DoctorPanelModule,
     InternalBotModule,
+    SupportModule,
+    PlansModule,
+    ConsultationsModule,
+    AiAgentModule,
+    LeadsModule,
   ],
 })
 export class AppModule {}

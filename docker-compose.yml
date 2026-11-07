@@ -53,6 +53,10 @@ services:
       API_KEY_WEBAPP: ${API_KEY_WEBAPP:?API_KEY_WEBAPP /opt/bees/.env ichida o'rnatilmagan}
       API_KEY_ADMIN: ${API_KEY_ADMIN:?API_KEY_ADMIN /opt/bees/.env ichida o'rnatilmagan}
       API_KEY_BOT: ${API_KEY_BOT:?API_KEY_BOT /opt/bees/.env ichida o'rnatilmagan}
+      # Chat rasmlari/ovozlari, support fayllari, shifokor rasmlari.
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - api-uploads:/app/uploads
     ports:
       # Faqat serverning o'zidan (deploy health check). Tashqaridan API'ga to'g'ridan-to'g'ri kirilmaydi.
       - "127.0.0.1:4600:4000"
@@ -121,3 +125,4 @@ services:
 volumes:
   postgres-data:
   redis-data:
+  api-uploads:

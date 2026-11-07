@@ -2,11 +2,17 @@ import { IsString, IsNotEmpty, IsOptional, Matches, MaxLength } from 'class-vali
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateManualAppointmentDto {
-  @ApiProperty({ example: 'Ali Valiyev' })
+  @ApiPropertyOptional({ example: 'Ali Valiyev' })
   @IsString()
   @MaxLength(255)
-  @IsNotEmpty()
-  patientName: string;
+  @IsOptional()
+  patientName?: string;
+
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) firstName?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) lastName?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Matches(/^(\d{14})?$/, { message: 'JSHSHIR 14 ta raqam bo‘lishi kerak' }) pnfl?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Matches(/^([A-Z]{2}\d{7})?$/, { message: 'Pasport AB1234567 formatida' }) passportSeries?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) telegramUsername?: string;
 
   @ApiProperty({ example: '+998901234567' })
   @IsString()

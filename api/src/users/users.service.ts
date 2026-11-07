@@ -122,6 +122,29 @@ export class UsersService {
     });
   }
 
+  async getMyPrescriptions(userId: string) {
+    const list = await this.prisma.prescriptions.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+      include: {
+        doctors: { select: { id: true, firstName: true, lastName: true, photo: true, specialty: { select: { nameUz: true, nameRu: true } } } },
+        clinics: { select: { id: true, nameUz: true, nameRu: true } },
+      },
+    });
+    return list.map(({ doctors, clinics, publicToken, ...rx }) => ({ ...rx, doctor: doctors, clinic: clinics }));
+  }
+
+  async getMyDocuments(userId: string, clinicId?: string) {
+    const list = await this.prisma.clinic_medical_documents.findMany({
+      where: { userId, ...(clinicId ? { clinicId } : {}) },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+      include: { clinics: { select: { id: true, nameUz: true, nameRu: true } } },
+    });
+    return list.map(({ clinics, ...d }) => ({ ...d, clinic: clinics }));
+  }
+
   async cancelAppointment(userId: string, appointmentId: string) {
     const appointment = await this.prisma.appointment.findFirst({
       where: { id: appointmentId, userId },

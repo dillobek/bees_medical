@@ -10,6 +10,8 @@ const SECRET_KEYS = new Set([
   'resetToken',
   'otp',
   'otpCode',
+  // Klinika Telegram boti tokeni — hech qachon javobga chiqmaydi.
+  'telegramBotToken',
 ]);
 
 function strip(value: any, depth = 0, seen = new WeakSet<object>()): any {

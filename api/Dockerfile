@@ -21,7 +21,7 @@ COPY --from=builder /app/package.json ./package.json
 # Root huquqisiz ishga tushirish (konteyner buzilsa ham zarar kamroq).
 # Prisma `migrate deploy` start vaqtida engine fayliga yozadi, shu sababli
 # `/app` node foydalanuvchisiga tegishli bo'lishi kerak.
-RUN chown -R node:node /app
+RUN mkdir -p /app/uploads && chown -R node:node /app
 USER node
 
 EXPOSE 4000

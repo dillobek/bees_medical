@@ -39,7 +39,7 @@ export const API_CLIENT_SCOPES: Record<ApiClient, { allow?: string[]; deny?: str
   // bees.uz ochiq sayti: faqat lead-formalar.
   frontend: { allow: ['consultations/lead-forms/'] },
   // Telegram Mini App: bemor va shifokor endpointlari. Klinika/founder panellari yopiq.
-  webapp: { deny: ['internal/', 'admin/', 'nurse-panel/', 'ai-agent/'] },
+  webapp: { deny: ['internal/', 'admin/', 'nurse-panel/', 'ai-agent/admin'] },
   // Admin, shifokor, hamshira va AI panellari.
   admin: { deny: ['internal/'] },
   // Telegram bot: faqat o'zining ichki endpointlari.

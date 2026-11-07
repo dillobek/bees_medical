@@ -3,10 +3,12 @@ import { createHash, randomUUID, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../common/prisma.service';
 import { ClickConfig, SettingsService } from './settings.service';
 import { WalletService } from './wallet.service';
+import { FulfillmentService } from './fulfillment.service';
 
 /**
  * Click SHOP API (prepare / complete), mavjud click_transactions jadvali bilan.
- * merchant_trans_id: "appt:<appointmentId>" yoki "coin:<becoin_purchases.id>".
+ * merchant_trans_id: "appt:<appointmentId>", "coin:<becoin_purchases.id>",
+ *   "ins:<clinic_insurance_payments.id>" yoki "dsub:<doctor_subscription_payments.id>".
  * Imzo: md5(click_trans_id + service_id + SECRET + merchant_trans_id [+ merchant_prepare_id] + amount + action + sign_time)
  */
 export const CLICK_ERR = { OK: 0, SIGN: -1, AMOUNT: -2, ACTION: -3, ALREADY_PAID: -4, NOT_FOUND: -5, TX_NOT_FOUND: -6, UPDATE_FAILED: -7, BAD_REQUEST: -8, CANCELLED: -9 } as const;
@@ -21,7 +23,15 @@ export class ClickService {
     private readonly prisma: PrismaService,
     private readonly wallet: WalletService,
     private readonly settings: SettingsService,
+    private readonly fulfillment: FulfillmentService,
   ) {}
+
+  /** Boshqa modullar (Bee's Plus, shifokor obunasi) uchun to'lov havolasi. */
+  async link(merchantTransId: string, amount: number, returnUrl?: string) {
+    const cfg = await this.config();
+    if (!Number.isInteger(amount) || amount <= 0) throw new BadRequestException('To‘lov summasi noto‘g‘ri');
+    return this.payUrl(cfg, merchantTransId, amount, returnUrl);
+  }
 
   private async config() {
     const cfg = await this.settings.click();
@@ -83,6 +93,16 @@ export class ClickService {
       if (!p) return null;
       return { kind: 'coin' as const, id, userId: p.userId, amount: p.amount, paid: p.status === 'PAID', cancelled: p.status === 'CANCELLED' };
     }
+    if (kind === 'ins' && id) {
+      const p = await this.prisma.clinic_insurance_payments.findUnique({ where: { id }, include: { clinic_insurance_purchases: { select: { userId: true, id: true } } } });
+      if (!p) return null;
+      return { kind: 'ins' as const, id, purchaseId: p.clinic_insurance_purchases.id, userId: p.clinic_insurance_purchases.userId, amount: p.amount, paid: p.status === 'PAID', cancelled: ['CANCELLED', 'CANCELED', 'FAILED'].includes(p.status) };
+    }
+    if (kind === 'dsub' && id) {
+      const p = await this.prisma.doctor_subscription_payments.findUnique({ where: { id }, include: { doctor_subscriptions: { select: { userId: true, status: true } } } });
+      if (!p) return null;
+      return { kind: 'dsub' as const, id, userId: p.doctor_subscriptions.userId, amount: p.amount, paid: p.status === 'PAID', cancelled: p.status === 'FAILED' || p.doctor_subscriptions.status === 'CANCELLED' };
+    }
     return null;
   }
 
@@ -123,6 +143,9 @@ export class ClickService {
         clickPaydocId: body.click_paydoc_id ? String(body.click_paydoc_id) : null,
         orderId: t.kind === 'appt' ? t.id : null,
         beCoinPurchaseId: t.kind === 'coin' ? t.id : null,
+        insurancePaymentId: t.kind === 'ins' ? t.id : null,
+        purchaseId: t.kind === 'ins' ? (t as any).purchaseId : null,
+        doctorSubscriptionPaymentId: t.kind === 'dsub' ? t.id : null,
         userId: t.userId,
         amount: Math.round(Number(body.amount)),
         state: 0,
@@ -164,6 +187,16 @@ export class ClickService {
         if (ct.beCoinPurchaseId) {
           const p = await tx.becoin_purchases.update({ where: { id: ct.beCoinPurchaseId }, data: { status: 'PAID', paidAt: new Date() } });
           await this.wallet.move(tx, p.userId, p.coinAmount, 'PURCHASE', { description: 'Click orqali to‘ldirildi', idempotencyKey: `click:${ct.clickTransId}` });
+          return;
+        }
+        if (ct.insurancePaymentId || ct.doctorSubscriptionPaymentId) {
+          const done = ct.insurancePaymentId
+            ? await this.fulfillment.insurancePaid(tx, ct.insurancePaymentId, 'CLICK', ct.clickTransId)
+            : await this.fulfillment.doctorSubscriptionPaid(tx, ct.doctorSubscriptionPaymentId!, 'CLICK', ct.clickTransId);
+          // Allaqachon boshqa yo'l bilan to'langan bo'lsa — ikkinchi to'lov hamyonga tushadi.
+          if (!done && ct.userId) {
+            await this.wallet.move(tx, ct.userId, ct.amount, 'REFUND', { description: 'Takroriy to‘lov hamyonga qaytarildi', idempotencyKey: `click:${ct.clickTransId}` });
+          }
           return;
         }
         const a = ct.orderId ? await tx.appointment.findUnique({ where: { id: ct.orderId } }) : null;

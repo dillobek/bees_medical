@@ -265,14 +265,32 @@ export class DoctorPanelService {
       throw new ConflictException('Bu kun dam olish kuni — navbat qo\'shib bo\'lmaydi');
     }
 
+    const patientName = (dto.patientName || [dto.firstName, dto.lastName].filter(Boolean).join(' ')).trim();
+    if (!patientName) throw new BadRequestException('Bemorning ism-familiyasini kiriting');
+    if (dto.endTime <= dto.startTime) throw new BadRequestException('Tugash vaqti boshlanishidan keyin bo‘lishi kerak');
+    // Bazada shu bemor bo'lsa — navbat uning profiliga bog'lanadi (kasallik tarixi uchun).
+    const phoneDigits = dto.patientPhone.replace(/\D/g, '').slice(-9);
+    const or: any[] = [];
+    if (dto.pnfl) or.push({ pnfl: dto.pnfl });
+    if (dto.passportSeries) or.push({ passportSeries: dto.passportSeries });
+    if (phoneDigits.length === 9) or.push({ phone: { endsWith: phoneDigits } });
+    const user = or.length ? await this.prisma.user.findFirst({ where: { OR: or }, select: { id: true } }) : null;
+    const doctor = await this.prisma.doctor.findUnique({ where: { id: doctorId }, select: { price: true, firstVisitPrice: true } });
+
     return this.prisma.appointment.create({
       data: {
         doctorId,
+        userId: user?.id ?? null,
         date: new Date(dto.date),
         startTime: dto.startTime,
         endTime: dto.endTime,
-        patientName: dto.patientName,
+        patientName,
         patientPhone: dto.patientPhone,
+        patientPnfl: dto.pnfl || null,
+        basePrice: doctor?.firstVisitPrice || doctor?.price || null,
+        paymentMethod: 'PAY_AT_CLINIC',
+        bookingSource: 'DOCTOR',
+        createdById: doctorId,
         status: 'ACCEPTED',
       },
     });
@@ -366,28 +384,59 @@ export class DoctorPanelService {
 
   // ─── Settings (price, avgServiceMin) ────────────────
 
+  private readonly settingsSelect = {
+    id: true,
+    price: true,
+    firstVisitPrice: true,
+    followUpPrice: true,
+    familyDiscountPercent: true,
+    avgServiceMin: true,
+    subscriptionPrice: true,
+    paidChatPrice: true,
+    paidChatEnabled: true,
+    paidChatApplicationStatus: true,
+    personalSubscriptionEnabled: true,
+    personalSubscriptionApplicationStatus: true,
+  } as const;
+
   async getSettings(doctorId: string) {
-    const doctor = await this.prisma.doctor.findUnique({
-      where: { id: doctorId },
-      select: { id: true, price: true, avgServiceMin: true },
-    });
+    const doctor = await this.prisma.doctor.findUnique({ where: { id: doctorId }, select: this.settingsSelect });
     if (!doctor) throw new NotFoundException('Doctor not found');
     return doctor;
   }
 
   async updateSettings(
     doctorId: string,
-    data: { price?: number; avgServiceMin?: number },
+    dto: {
+      price?: number;
+      firstVisitPrice?: number;
+      followUpPrice?: number;
+      familyDiscountPercent?: number;
+      avgServiceMin?: number;
+      subscriptionPrice?: number;
+      paidChatPrice?: number;
+      paidChatEnabled?: boolean;
+    },
   ) {
-    const doctor = await this.prisma.doctor.findUnique({
-      where: { id: doctorId },
-    });
+    const doctor = await this.prisma.doctor.findUnique({ where: { id: doctorId } });
     if (!doctor) throw new NotFoundException('Doctor not found');
-    return this.prisma.doctor.update({
-      where: { id: doctorId },
-      data,
-      select: { id: true, price: true, avgServiceMin: true },
-    });
+    const data: any = {};
+    for (const key of ['avgServiceMin', 'familyDiscountPercent', 'subscriptionPrice', 'paidChatPrice', 'followUpPrice'] as const) {
+      if (dto[key] !== undefined) data[key] = dto[key];
+    }
+    // Birinchi qabul narxi = asosiy narx (bemor ilovasida shu ko'rinadi).
+    const first = dto.firstVisitPrice ?? dto.price;
+    if (first !== undefined) {
+      data.firstVisitPrice = first;
+      data.price = first;
+    }
+    if (dto.paidChatEnabled !== undefined) {
+      if (dto.paidChatEnabled && doctor.paidChatApplicationStatus !== 'APPROVED') {
+        throw new BadRequestException('Shaxsiy chat hali tasdiqlanmagan. Avval ariza yuboring');
+      }
+      data.paidChatEnabled = dto.paidChatEnabled;
+    }
+    return this.prisma.doctor.update({ where: { id: doctorId }, data, select: this.settingsSelect });
   }
 
   // ─── Available Slots (for doctor panel) ─────────────

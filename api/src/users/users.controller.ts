@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Patch, Delete, Body, Param } from '@nestjs/common';
+import { Controller, Get, Post, Put, Patch, Delete, Body, Param, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
@@ -84,6 +84,20 @@ export class UsersController {
   getMyDiagnoses(@Param('id') id: string, @CurrentActor() actor: Actor) {
     assertSelfUser(actor, id);
     return this.usersService.getMyDiagnoses(id);
+  }
+
+  @Get(':id/prescriptions')
+  @ApiOperation({ summary: 'Retseptlarim' })
+  getMyPrescriptions(@Param('id') id: string, @CurrentActor() actor: Actor) {
+    assertSelfUser(actor, id);
+    return this.usersService.getMyPrescriptions(id);
+  }
+
+  @Get(':id/medical-documents')
+  @ApiOperation({ summary: 'Analiz va hujjatlarim' })
+  getMyDocuments(@Param('id') id: string, @Query('clinicId') clinicId: string | undefined, @CurrentActor() actor: Actor) {
+    assertSelfUser(actor, id);
+    return this.usersService.getMyDocuments(id, clinicId);
   }
 
   @Patch(':id/language')

@@ -4,11 +4,12 @@ import { BillingService } from './billing.service';
 import { ClickService } from './click.service';
 import { SettingsService } from './settings.service';
 import { WalletService } from './wallet.service';
+import { FulfillmentService } from './fulfillment.service';
 
 @Global()
 @Module({
   controllers: [BillingController, AdminSettingsController],
-  providers: [BillingService, ClickService, SettingsService, WalletService],
-  exports: [BillingService, ClickService, SettingsService, WalletService],
+  providers: [BillingService, ClickService, SettingsService, WalletService, FulfillmentService],
+  exports: [BillingService, ClickService, SettingsService, WalletService, FulfillmentService],
 })
 export class BillingModule {}
