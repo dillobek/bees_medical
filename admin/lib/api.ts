@@ -317,6 +317,7 @@ export const getDoctorSubscriptionChildren = (doctorId: string, subscriptionId: 
 export const getDoctorPrescriptionPatients = (doctorId: string, q = '') => api.get(`/doctor-panel/${doctorId}/prescription-patients?q=${encodeURIComponent(q)}`);
 export const getDoctorPrescriptions = (doctorId: string) => api.get(`/doctor-panel/${doctorId}/prescriptions`);
 export const createDoctorPrescription = (doctorId: string, data: any) => api.post(`/doctor-panel/${doctorId}/prescriptions`, data);
+export const resolveAppointmentPatient = (doctorId: string, appointmentId: string) => api.post(`/doctor-panel/${doctorId}/appointments/${appointmentId}/resolve-patient`);
 export const getDoctorPrescriptionPdf = (doctorId: string, id: string) => api.get(`/doctor-panel/${doctorId}/prescriptions/${id}/pdf`, { responseType: 'blob' });
 export const getAdminPrescriptions = (q = '') => api.get(`/admin/prescriptions?q=${encodeURIComponent(q)}`);
 export const getAiAdminOverview = (q = '') => api.get(`/ai-agent/admin/overview?q=${encodeURIComponent(q)}`);

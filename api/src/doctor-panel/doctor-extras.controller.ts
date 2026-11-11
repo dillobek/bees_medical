@@ -43,7 +43,7 @@ class MedicationDto {
 }
 
 export class CreatePrescriptionDto {
-  @IsString() @MaxLength(64) userId: string;
+  @IsOptional() @IsString() @MaxLength(64) userId?: string;
   @IsOptional() @IsString() @MaxLength(64) appointmentId?: string;
   @IsString() @MinLength(2) @MaxLength(2000) diagnosis: string;
   @IsArray() @ArrayMaxSize(30) @ValidateNested({ each: true }) @Type(() => MedicationDto) medications: MedicationDto[];
@@ -129,6 +129,12 @@ export class DoctorExtrasController {
   prescriptions(@Param('id') id: string, @CurrentActor() actor: Actor) {
     assertSelfDoctor(actor, id);
     return this.extras.prescriptions(id);
+  }
+
+  @Post(':id/appointments/:appointmentId/resolve-patient')
+  resolvePatient(@Param('id') id: string, @Param('appointmentId') appointmentId: string, @CurrentActor() actor: Actor) {
+    assertSelfDoctor(actor, id);
+    return this.extras.resolveAppointmentPatient(id, appointmentId, { create: true });
   }
 
   @Post(':id/prescriptions')

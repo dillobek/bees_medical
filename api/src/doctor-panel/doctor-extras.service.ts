@@ -251,6 +251,50 @@ export class DoctorExtrasService {
     });
   }
 
+  /**
+   * Navbatga bemor biriktirilmagan bo'lsa (onlayn/bot/qo'lda yozilgan navbat),
+   * PNFL yoki telefon orqali mavjud bemorni topadi; topilmasa navbatdagi
+   * ism-telefon bilan yangi bemor yaratadi va navbatga biriktiradi.
+   */
+  async resolveAppointmentPatient(doctorId: string, appointmentId: string, opts: { create?: boolean } = {}) {
+    const appointment = await this.prisma.appointment.findFirst({ where: { id: appointmentId, doctorId } });
+    if (!appointment) throw new NotFoundException('Navbat topilmadi');
+    if (appointment.userId) {
+      const linked = await this.prisma.user.findUnique({ where: { id: appointment.userId }, select: PATIENT_SELECT });
+      if (linked) return linked;
+    }
+    const pnfl = (appointment.patientPnfl || '').replace(/\D/g, '');
+    const digits = (appointment.patientPhone || '').replace(/\D/g, '');
+    const local = digits.length >= 9 ? digits.slice(-9) : '';
+    let user: any = null;
+    if (pnfl.length === 14) user = await this.prisma.user.findUnique({ where: { pnfl }, select: PATIENT_SELECT });
+    if (!user && local) {
+      user = await this.prisma.user.findFirst({ where: { phone: { endsWith: local } }, select: PATIENT_SELECT });
+    }
+    if (!user && opts.create) {
+      if (!local) throw new BadRequestException('Navbatda bemor telefoni yo‘q. Bemorni qidiruv orqali tanlang yoki CRM’da qo‘shing');
+      const [firstName, ...rest] = String(appointment.patientName || '').trim().split(/\s+/).filter(Boolean);
+      try {
+        user = await this.prisma.user.create({
+          data: {
+            phone: `+998${local}`,
+            firstName: firstName || null,
+            lastName: rest.join(' ') || null,
+            pnfl: pnfl.length === 14 ? pnfl : null,
+          },
+          select: PATIENT_SELECT,
+        });
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+          user = await this.prisma.user.findFirst({ where: { OR: [{ phone: { endsWith: local } }, ...(pnfl.length === 14 ? [{ pnfl }] : [])] }, select: PATIENT_SELECT });
+        } else throw error;
+      }
+    }
+    if (!user) return null;
+    await this.prisma.appointment.update({ where: { id: appointmentId }, data: { userId: user.id } });
+    return user;
+  }
+
   // ─── Retseptlar ───────────────────────────────────────
 
   async prescriptionPatients(doctorId: string, q: string) {
@@ -278,10 +322,16 @@ export class DoctorExtrasService {
     return list.map(({ users, ...rx }) => ({ ...rx, user: users, patient: users }));
   }
 
-  async createPrescription(doctorId: string, dto: { userId: string; appointmentId?: string; diagnosis: string; medications: any[]; instructions?: string }) {
+  async createPrescription(doctorId: string, dto: { userId?: string; appointmentId?: string; diagnosis: string; medications: any[]; instructions?: string }) {
     const doctor = await this.prisma.doctor.findUnique({ where: { id: doctorId }, select: { clinicId: true, firstName: true, lastName: true } });
     if (!doctor) throw new NotFoundException('Shifokor topilmadi');
-    const user = await this.prisma.user.findUnique({ where: { id: dto.userId }, select: { id: true } });
+    if (!dto.userId) {
+      if (!dto.appointmentId) throw new BadRequestException('Bemorni tanlang');
+      const resolved = await this.resolveAppointmentPatient(doctorId, dto.appointmentId, { create: true });
+      if (!resolved) throw new BadRequestException('Bemorni qidiruv orqali tanlang');
+      dto = { ...dto, userId: resolved.id };
+    }
+    const user = await this.prisma.user.findUnique({ where: { id: dto.userId! }, select: { id: true } });
     if (!user) throw new NotFoundException('Bemor topilmadi');
     if (dto.appointmentId) {
       const a = await this.prisma.appointment.findFirst({ where: { id: dto.appointmentId, doctorId } });
@@ -302,7 +352,7 @@ export class DoctorExtrasService {
     const rx = await this.prisma.prescriptions.create({
       data: {
         doctorId,
-        userId: dto.userId,
+        userId: dto.userId!,
         clinicId: doctor.clinicId,
         appointmentId: dto.appointmentId || null,
         diagnosis,
@@ -315,7 +365,7 @@ export class DoctorExtrasService {
     });
     await this.prisma.user_notifications.create({
       data: {
-        userId: dto.userId,
+        userId: dto.userId!,
         title: 'Yangi retsept',
         body: `Dr. ${doctor.lastName} ${doctor.firstName} sizga retsept yozdi (${code}). "Tashxislarim" bo‘limida ko‘rishingiz mumkin.`,
         deepLink: 'diagnoses',

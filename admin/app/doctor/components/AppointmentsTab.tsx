@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { Clock, Check, X, CheckCircle, XCircle, AlertCircle, Phone, FileText, Pill, Banknote, BellRing, Plus, Trash2, Search, History, UserRound, ChevronLeft, ChevronRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { formatDayTitle, localDateKey } from '../../../components/panel/ui';
-import { getDoctorAppointments, updateAppointmentStatus, cancelDoctorAppointment, createDoctorPrescription, searchDoctorPatients, getDoctorPatientHistory, attachAppointmentPatient } from '../../../lib/api';
+import { getDoctorAppointments, updateAppointmentStatus, cancelDoctorAppointment, createDoctorPrescription, resolveAppointmentPatient, searchDoctorPatients, getDoctorPatientHistory, attachAppointmentPatient } from '../../../lib/api';
 
 const emptyMedicine = () => ({ name: '', dosage: '', frequency: '', duration: '' });
 
@@ -124,7 +124,7 @@ export default function AppointmentsTab({ doctor }: AppointmentsTabProps) {
     setInstructions('');
     setFinalPrice(appointment.finalPrice?.toString() || doctor.price?.toString() || '');
     setSelectedPatient(appointment.user || null);
-    setPatientQuery('');
+    setPatientQuery(appointment.user ? '' : (appointment.patientName || appointment.patientPhone || ''));
     setPatientResults([]);
     setPatientHistory(null);
   };
@@ -151,12 +151,18 @@ export default function AppointmentsTab({ doctor }: AppointmentsTabProps) {
   const submitComplete = async () => {
     if (!diagnosis.trim()) return toast.error("Tashxisni kiriting");
     const filledMedications = medications.filter((medicine) => medicine.name.trim());
-    if (filledMedications.length > 0 && !selectedPatient?.id) return toast.error('Elektron retsept uchun bemorni topib tanlang');
     setCompleting(true);
     try {
-      if (!selectedPatient?.id) return toast.error('Bemorni ism, PNFL yoki pasport orqali topib tanlang');
-      if (completeModal.user?.id !== selectedPatient.id) {
-        await attachAppointmentPatient(doctor.id, completeModal.id, selectedPatient.id);
+      let patient = selectedPatient;
+      if (!patient?.id) {
+        // Navbatdagi PNFL/telefon bo'yicha bemorni avtomatik topamiz yoki yaratamiz
+        try {
+          const { data } = await resolveAppointmentPatient(doctor.id, completeModal.id);
+          if (data?.id) { patient = data; setSelectedPatient(data); }
+        } catch { /* quyida ko'rib chiqiladi */ }
+      }
+      if (patient?.id && completeModal.user?.id !== patient.id) {
+        await attachAppointmentPatient(doctor.id, completeModal.id, patient.id);
       }
       const prescriptionText = filledMedications.map((medicine) => [medicine.name, medicine.dosage, medicine.frequency, medicine.duration].filter(Boolean).join(' — ')).join('\n');
       await updateAppointmentStatus(doctor.id, completeModal.id, {
@@ -165,10 +171,13 @@ export default function AppointmentsTab({ doctor }: AppointmentsTabProps) {
         prescription: prescriptionText || undefined,
         finalPrice: finalPrice ? parseInt(finalPrice) : undefined,
       });
-      if (filledMedications.length > 0) {
-        await createDoctorPrescription(doctor.id, { userId: selectedPatient.id, appointmentId: completeModal.id, diagnosis: diagnosis.trim(), medications: filledMedications, instructions: instructions.trim() || undefined });
+      let rxSent = false;
+      if (filledMedications.length > 0 && patient?.id) {
+        await createDoctorPrescription(doctor.id, { userId: patient.id, appointmentId: completeModal.id, diagnosis: diagnosis.trim(), medications: filledMedications, instructions: instructions.trim() || undefined });
+        rxSent = true;
       }
-      toast.success(filledMedications.length > 0 ? 'Qabul tugallandi va retsept bemorga yuborildi' : 'Qabul tugallandi');
+      if (filledMedications.length > 0 && !rxSent) toast('Qabul tugallandi. Bemor profili topilmagani uchun retsept tashxis bilan saqlandi, elektron retsept yuborilmadi', { icon: '⚠️' });
+      else toast.success(rxSent ? 'Qabul tugallandi va retsept bemorga yuborildi' : 'Qabul tugallandi');
       setCompleteModal(null);
       setDiagnosis('');
       setMedications([emptyMedicine()]);

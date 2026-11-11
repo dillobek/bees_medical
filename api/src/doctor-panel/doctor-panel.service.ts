@@ -183,11 +183,25 @@ export class DoctorPanelService {
     }
     const where: any = { doctorId };
     if (date) where.date = new Date(date);
-    return this.prisma.appointment.findMany({
+    const list = await this.prisma.appointment.findMany({
       where,
       include: { user: true, diagnosis: true },
       orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
     });
+    // Bemor biriktirilmagan navbatlarni PNFL yoki telefon bo'yicha mavjud bemorga ulaymiz
+    for (const a of list) {
+      if (a.userId || a.status === 'CANCELLED') continue;
+      const pnfl = (a.patientPnfl || '').replace(/\D/g, '');
+      const local = (a.patientPhone || '').replace(/\D/g, '').slice(-9);
+      let user: any = null;
+      if (pnfl.length === 14) user = await this.prisma.user.findUnique({ where: { pnfl } });
+      if (!user && local.length === 9) user = await this.prisma.user.findFirst({ where: { phone: { endsWith: local } } });
+      if (!user) continue;
+      await this.prisma.appointment.update({ where: { id: a.id }, data: { userId: user.id } });
+      (a as any).userId = user.id;
+      (a as any).user = user;
+    }
+    return list;
   }
 
   async updateAppointmentStatus(
