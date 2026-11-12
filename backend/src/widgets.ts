@@ -68,8 +68,8 @@ const DIAGNOSES_JS =
  * {l, m:'K', n, d, t} — navbat olindi (bot yozadi; kuzatuv kartasi alohida keladi).
  * So'rovlar: R:off · C:region:off · D:clinic:off · T:doctor:date · P:doctor · B:doctor:date:HH:MM:usul(K|B|C)
  */
-const BOOKING_JS = String.raw`var L={U:{h:'Navbat olish',r:'Hududni tanlang',c:'Klinikani tanlang',d:'Shifokorni tanlang',t:'Kun va vaqtni tanlang',b:'‹ Orqaga',mo:"Yana ko'rsatish",td:'Bugun',tm:'Ertaga',ns:"Bo'sh vaqt yo'q",er:"Xatolik, qayta urinib ko'ring",py:"To'lov usuli",K:"🏥 Klinikada to'layman",B:'🪙 BeCoin bilan',C:'💳 Click orqali',bl:'balans',nb:"BeCoin yetarli emas",nk:"Klinikada to'lash yopilgan (2 marta kelinmagan)",no:"Hozir to'lov usuli yo'q",dn:'Navbat olindi ✓',dk:'Jonli navbat kartasi pastda'},
-R:{h:'Запись к врачу',r:'Выберите регион',c:'Выберите клинику',d:'Выберите врача',t:'Выберите день и время',b:'‹ Назад',mo:'Показать ещё',td:'Сегодня',tm:'Завтра',ns:'Нет свободного времени',er:'Ошибка, попробуйте ещё раз',py:'Способ оплаты',K:'🏥 Оплачу в клинике',B:'🪙 Оплатить BeCoin',C:'💳 Оплатить через Click',bl:'баланс',nb:'Недостаточно BeCoin',nk:'Оплата в клинике закрыта (2 неявки)',no:'Сейчас нет способа оплаты',dn:'Вы записаны ✓',dk:'Карточка живой очереди ниже'}},
+const BOOKING_JS = String.raw`var L={U:{h:'Navbat olish',r:'Hududni tanlang',c:'Klinikani tanlang',d:'Shifokorni tanlang',t:'Kun va vaqtni tanlang',b:'‹ Orqaga',mo:"Yana ko'rsatish",td:'Bugun',tm:'Ertaga',ns:"Bo'sh vaqt yo'q",er:"Xatolik, qayta urinib ko'ring",py:"To'lov usuli",K:"🏥 Klinikada to'layman",B:'🪙 BeCoin bilan',C:'💳 Click orqali',bl:'balans',nb:"BeCoin yetarli emas",nk:"Klinikada to'lash yopilgan (2 marta kelinmagan)",no:"Hozir to'lov usuli yo'q",ch:'Vaqtni o\'zgartirish',dn:'Navbat olindi ✓',dk:'Jonli navbat kartasi pastda'},
+R:{h:'Запись к врачу',r:'Выберите регион',c:'Выберите клинику',d:'Выберите врача',t:'Выберите день и время',b:'‹ Назад',mo:'Показать ещё',td:'Сегодня',tm:'Завтра',ns:'Нет свободного времени',er:'Ошибка, попробуйте ещё раз',py:'Способ оплаты',K:'🏥 Оплачу в клинике',B:'🪙 Оплатить BeCoin',C:'💳 Оплатить через Click',bl:'баланс',nb:'Недостаточно BeCoin',nk:'Оплата в клинике закрыта (2 неявки)',no:'Сейчас нет способа оплаты',ch:'Изменить время',dn:'Вы записаны ✓',dk:'Карточка живой очереди ниже'}},
 st=[],cu=null,sl=null,po=null,bk=0;
 function dk(i){var d=new Date(Date.now()+18e6+i*864e5);return d.toISOString().slice(0,10)}
 function J(r){try{return JSON.parse(r)}catch(e){return{e:T.er}}}
@@ -85,14 +85,15 @@ function BK(){var d=D(),h='<div class="h"><span>📋 '+T.h+'</span>'+(st.length&
 if(d.m=='K')return h+'<div class="y">'+T.dn+'</div><div class="c"><b>'+E(d.n)+'</b><div>🕐 '+E(d.d.slice(8)+'.'+d.d.slice(5,7))+' '+E(d.t)+'</div><div class="m">👇 '+T.dk+'</div></div>';
 if(bk)return h+'<div class="e m">…</div>';if(!cu){cu={k:'r'};ld('R:0');return h}
 h+='<div class="m" style="margin-top:4px">'+T[cu.k]+'</div>';var a=cu.a;
+if(cu.k=='t'&&sl)return h+'<div class="c"><b>'+E(cu.dn[1])+'</b><div class="m">'+E(cu.dn[2])+' · '+E(cu.dn[3])+'</div><div class="r" style="margin-top:4px"><span>🕐 '+E(cu.dt.slice(8)+'.'+cu.dt.slice(5,7))+' <b>'+E(sl)+'</b></span><button class="b k" data-cs="1">'+T.ch+'</button></div>'+PY()+'</div>';
 if(cu.k=='t'){h+='<div class="r" style="justify-content:start">';[0,1].forEach(function(i){h+='<button class="b k'+(cu.dt==dk(i)?' on':'')+'" data-dt="'+dk(i)+'">'+(i?T.tm:T.td)+'</button>'});h+='</div>';
 if(a){h+=a.length?'<div class="gr">'+a.map(function(t){return'<button class="b k'+(sl==t?' on':'')+'" data-s="'+E(t)+'">'+E(t)+'</button>'}).join('')+'</div>':'<div class="e m">'+T.ns+'</div>'}
-if(sl)h+='<div class="c"><b>'+E(cu.dn[1])+'</b><div class="m">'+E(cu.dn[2])+' · '+E(cu.dn[3])+'</div><div>🕐 '+E(cu.dt.slice(8)+'.'+cu.dt.slice(5,7))+' '+E(sl)+'</div>'+PY()+'</div>';return h}
+return h}
 var g=cu.k!='d';if(g)h+='<div class="g2">';(a||[]).forEach(function(x,i){h+='<button class="c x" data-p="'+i+'"><span class="n">'+E(x[1])+'</span>'+(x[2]?'<div class="m">'+E(x[2])+(x[3]?' · '+E(x[3]):'')+'</div>':'')+'</button>'});if(g)h+='</div>';
 if(cu.n)h+='<button class="b k" style="width:100%;margin-top:8px" data-mo="1">'+T.mo+'</button>';return h}
 function R(){var d=D();T=L[d.l]||L.U;document.getElementById('w').innerHTML=BK()+(msg?'<div class="m e">'+E(msg)+'</div>':'')}
 document.addEventListener('click',function(v){var b=v.target.closest('button');if(!b||bk)return;var g=function(k){return b.getAttribute('data-'+k)};
-if(g('b')){cu=st.pop()||null;sl=null;return R()}if(g('mo'))return ld(cu.k.toUpperCase()+':'+cu.id+':'+cu.a.length,1);
+if(g('cs')){sl=null;return R()}if(g('b')){if(sl){sl=null;return R()}cu=st.pop()||null;return R()}if(g('mo'))return ld(cu.k.toUpperCase()+':'+cu.id+':'+cu.a.length,1);
 if(g('dt')){cu.dt=g('dt');cu.a=null;sl=null;return ld('T:'+cu.id+':'+cu.dt)}
 if(g('s')){sl=g('s');H();if(!po)go('P:'+cu.id,function(r){var j=J(r);if(j.e)msg=j.e;else po=j},1);return R()}
 var m=g('m');if(m){var c=cu;return go('B:'+c.id+':'+c.dt+':'+sl+':'+m,function(r){var j=J(r);if(j.e)msg=j.e;else{bk=1;st=[]}})}

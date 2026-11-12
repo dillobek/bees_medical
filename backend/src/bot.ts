@@ -467,7 +467,11 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
       }
       if (parts[0] === 'T') {
         const slots = await api.slots(parts[1], parts[2]);
-        return answer(JSON.stringify({ a: slots.map((sl) => sl.start).slice(0, 100) }));
+        // Bugun bo'lsa o'tib ketgan vaqtlarni ko'rsatmaymiz (Toshkent vaqti; API ham buni tekshiradi)
+        const tz = new Date(Date.now() + 5 * 3600 * 1000);
+        const nowHm = tz.toISOString().slice(11, 16);
+        const upcoming = slots.filter((sl) => parts[2] !== tz.toISOString().slice(0, 10) || sl.start > nowHm);
+        return answer(JSON.stringify({ a: upcoming.map((sl) => sl.start).slice(0, 100) }));
       }
       if (parts[0] === 'P') {
         const o = await api.paymentOptions(telegramId, parts[1]);

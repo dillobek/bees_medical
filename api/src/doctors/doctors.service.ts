@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/prisma.service';
-import { BillingService } from '../billing/billing.service';
+import { BillingService, tashkentNow } from '../billing/billing.service';
 
 @Injectable()
 export class DoctorsService {
@@ -135,6 +135,9 @@ export class DoctorsService {
 
     let currentMinutes = startH * 60 + startM;
     const endMinutes = endH * 60 + endM;
+    // Bugun bo'lsa — o'tib ketgan (va hozir boshlanayotgan) vaqtlar band hisoblanadi (Toshkent vaqti)
+    const now = tashkentNow();
+    const passedUntil = date === now.key ? now.minutes : -1;
 
     while (currentMinutes + avgMin <= endMinutes) {
       const slotStart = `${String(Math.floor(currentMinutes / 60)).padStart(2, '0')}:${String(currentMinutes % 60).padStart(2, '0')}`;
@@ -155,7 +158,8 @@ export class DoctorsService {
       slots.push({
         startTime: slotStart,
         endTime: slotEnd,
-        available: !isTimeOff && !isBooked,
+        available: !isTimeOff && !isBooked && currentMinutes > passedUntil,
+        ...(currentMinutes <= passedUntil ? { passed: true } : {}),
       });
 
       currentMinutes = slotEndMin;
