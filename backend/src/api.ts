@@ -5,7 +5,8 @@
  */
 
 export type Language = 'UZ' | 'RU';
-export type AppointmentStatus = 'PENDING' | 'ACCEPTED' | 'COMPLETED' | 'CANCELLED';
+export type AppointmentStatus = 'PENDING' | 'ACCEPTED' | 'COMPLETED' | 'CANCELLED' | 'PAYMENT_PENDING' | 'NO_SHOW';
+export type PaymentMethod = 'PAY_AT_CLINIC' | 'BECOIN' | 'CLICK';
 
 export interface Named {
   id: string;
@@ -42,6 +43,9 @@ export interface Appointment {
   endTime: string;
   status: AppointmentStatus;
   finalPrice: number | null;
+  basePrice?: number | null;
+  paymentStatus?: string;
+  paymentMethod?: string | null;
   doctor: Doctor;
   diagnosis: { description: string; prescription: string | null } | null;
 }
@@ -65,6 +69,7 @@ export interface LiveQueue {
   today: boolean;
   minutesToStart: number | null;
   doctor: Doctor;
+  payment: { status: string; method: string | null; amount: number; holdMinutesLeft: number | null };
   queue: {
     ahead: number;
     position: number;
@@ -154,8 +159,8 @@ export class BeesApi {
   }
 
   // Navbatlar
-  createAppointment(data: { telegramId: number; doctorId: string; date: string; startTime: string; endTime: string }) {
-    return this.request<{ id: string; status: AppointmentStatus }>('POST', '/appointments', {
+  createAppointment(data: { telegramId: number; doctorId: string; date: string; startTime: string; endTime: string; paymentMethod?: PaymentMethod }) {
+    return this.request<{ id: string; status: AppointmentStatus; paymentStatus: string; paymentUrl: string | null }>('POST', '/appointments', {
       ...data,
       telegramId: String(data.telegramId),
     });
@@ -163,6 +168,21 @@ export class BeesApi {
 
   appointments(telegramId: number) {
     return this.request<Appointment[]>('GET', `/users/${this.id(telegramId)}/appointments`);
+  }
+
+  paymentOptions(telegramId: number, doctorId: string) {
+    return this.request<{ price: number; canPayAtClinic: boolean; becoinBalance: number; becoinEnough: boolean; clickEnabled: boolean }>(
+      'GET',
+      `/users/${this.id(telegramId)}/payment-options?doctorId=${this.id(doctorId)}`,
+    );
+  }
+
+  payAppointment(telegramId: number, appointmentId: string, method: 'BECOIN' | 'CLICK') {
+    return this.request<{ paid: boolean; paymentUrl: string | null }>(
+      'POST',
+      `/users/${this.id(telegramId)}/appointments/${this.id(appointmentId)}/pay`,
+      { method },
+    );
   }
 
   liveQueue(telegramId: number, appointmentId: string) {

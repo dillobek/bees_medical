@@ -1,4 +1,4 @@
-import { IsEnum, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { IsEnum, IsIn, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Language } from '@prisma/client';
 
@@ -62,6 +62,17 @@ export class BotCreateAppointmentDto {
   @ApiProperty({ example: '09:30' })
   @Matches(TIME)
   endTime: string;
+
+  @ApiPropertyOptional({ enum: ['PAY_AT_CLINIC', 'BECOIN', 'CLICK'] })
+  @IsOptional()
+  @IsIn(['PAY_AT_CLINIC', 'BECOIN', 'CLICK'])
+  paymentMethod?: 'PAY_AT_CLINIC' | 'BECOIN' | 'CLICK';
+}
+
+export class BotPayDto {
+  @ApiProperty({ enum: ['BECOIN', 'CLICK'] })
+  @IsIn(['BECOIN', 'CLICK'])
+  method: 'BECOIN' | 'CLICK';
 }
 
 export class BotCrmLinkDto {

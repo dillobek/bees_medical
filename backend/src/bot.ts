@@ -1,7 +1,7 @@
 import { Context, Markup, Telegraf } from 'telegraf';
-import { ApiError, BeesApi, Language, LiveQueue } from './api';
+import { ApiError, BeesApi, Language, LiveQueue, PaymentMethod } from './api';
 import { dayNames, name, statusLabels, t } from './i18n';
-import { APPOINTMENTS_WIDGET, BOOKING_WIDGET, DIAGNOSES_WIDGET, trackerData, pageOf, appointmentsData, diagnosesData, diagnosisDetail } from './widgets';
+import { APPOINTMENTS_WIDGET, BOOKING_WIDGET, DIAGNOSES_WIDGET, TRACKER_WIDGET, trackerData, pageOf, appointmentsData, diagnosesData, diagnosisDetail } from './widgets';
 
 /** Suhbat holati (har bir chat uchun, xotirada). */
 interface Session {
@@ -156,12 +156,32 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
   }
 
   /** Olingan navbat uchun jonli kuzatuv kartasini yuboradi. */
-  async function sendTracker(chatId: number, lang: Language | undefined, appointmentId: string) {
+  async function sendTracker(chatId: number, lang: Language | undefined, appointmentId: string, paymentUrl?: string | null) {
     const live = await api.liveQueue(chatId, appointmentId);
-    return sendWidget(chatId, BOOKING_WIDGET, trackerData(lang || 'UZ', live, helpers(lang)), Markup.inlineKeyboard([
+    const ru = lang === 'RU';
+    // To'lanmagan faol navbat uchun Click havolasi (Click ulanmagan bo'lsa — yo'q)
+    const unpaid = live.payment.status !== 'PAID' && ['PENDING', 'ACCEPTED', 'PAYMENT_PENDING'].includes(live.status) && live.payment.amount > 0;
+    if (!paymentUrl && unpaid) {
+      paymentUrl = (await api.payAppointment(chatId, appointmentId, 'CLICK').catch(() => null))?.paymentUrl || null;
+    }
+    const rows = [
+      ...(paymentUrl && unpaid ? [[Markup.button.url(ru ? '💳 Оплатить через Click' : '💳 Click orqali to‘lash', paymentUrl)]] : []),
       [Markup.button.callback(t(lang, 'my_appointments'), 'my_appointments')],
       [Markup.button.callback(t(lang, 'main_menu'), 'menu')],
-    ]));
+    ];
+    const kb = Markup.inlineKeyboard(rows);
+    if (await sendWidget(chatId, TRACKER_WIDGET, trackerData(lang || 'UZ', live, helpers(lang), unpaid ? paymentUrl : null), kb)) return true;
+    // Vidjet ishlamasa: Click kutilayotgan bo'lsa, to'lov tugmasini oddiy xabar bilan yuboramiz
+    if (live.status === 'PAYMENT_PENDING' && paymentUrl) {
+      await bot.telegram.sendMessage(
+        chatId,
+        ru
+          ? `💳 Запись забронирована на ${live.payment.holdMinutesLeft ?? 20} мин. Оплатите через Click, чтобы подтвердить её.`
+          : `💳 Navbat ${live.payment.holdMinutesLeft ?? 20} daqiqaga band qilindi. Tasdiqlash uchun Click orqali to‘lang.`,
+        kb,
+      );
+    }
+    return false;
   }
 
   async function showRegions(ctx: Context) {
@@ -243,25 +263,39 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
       s.lang === 'RU'
         ? `✅ *Подтвердите запись:*\n\n👨‍⚕️ Врач: *${doctor.firstName} ${doctor.lastName}*\n🏷 Специальность: ${sp}\n🏥 Клиника: ${clinic}\n📅 Дата: ${s.date}\n🕐 Время: ${startTime} — ${endTime}\n💰 Цена: ${money(s.lang, doctor.price)}`
         : `✅ *Tasdiqlang:*\n\n👨‍⚕️ Shifokor: *${doctor.firstName} ${doctor.lastName}*\n🏷 Mutaxassislik: ${sp}\n🏥 Klinika: ${clinic}\n📅 Sana: ${s.date}\n🕐 Vaqt: ${startTime} — ${endTime}\n💰 Narx: ${money(s.lang, doctor.price)}`;
-    const kb = Markup.inlineKeyboard([
-      [Markup.button.callback(t(s.lang, 'yes'), 'confirm_book')],
-      [Markup.button.callback(t(s.lang, 'back'), 'back_dates')],
-    ]);
-    await show(ctx, text, kb, true);
+    const ru = s.lang === 'RU';
+    const opts = await api.paymentOptions(chatOf(ctx), s.doctorId).catch(() => null);
+    const rows = [];
+    if (!opts || opts.canPayAtClinic) rows.push([Markup.button.callback(ru ? '🏥 Оплачу в клинике' : '🏥 Klinikada to‘layman', 'confirm_book_K')]);
+    if (opts?.clickEnabled) rows.push([Markup.button.callback(ru ? '💳 Оплатить через Click' : '💳 Click orqali to‘lash', 'confirm_book_C')]);
+    if (opts?.becoinEnough) {
+      rows.push([Markup.button.callback(`🪙 BeCoin (${ru ? 'баланс' : 'balans'}: ${money(s.lang, opts.becoinBalance)})`, 'confirm_book_B')]);
+    }
+    rows.push([Markup.button.callback(t(s.lang, 'back'), 'back_dates')]);
+    let note = '';
+    if (opts && !opts.canPayAtClinic) note += ru ? '\n\n⚠️ Оплата в клинике закрыта (2 неявки).' : '\n\n⚠️ Klinikada to‘lash yopilgan (2 marta kelinmagan).';
+    if (opts && !opts.becoinEnough && opts.price > 0) {
+      note += ru ? `\n🪙 Баланс BeCoin: ${money(s.lang, opts.becoinBalance)}` : `\n🪙 BeCoin balansi: ${money(s.lang, opts.becoinBalance)}`;
+    }
+    await show(ctx, text + note + (ru ? '\n\n*Способ оплаты:*' : '\n\n*To‘lov usuli:*'), Markup.inlineKeyboard(rows), true);
   }
 
-  async function confirmBooking(ctx: Context) {
+  async function confirmBooking(ctx: Context, paymentMethod: PaymentMethod = 'PAY_AT_CLINIC') {
     const s = session(chatOf(ctx));
     if (!s.doctorId || !s.date || !s.slot) return;
     if (!(await ensureRegistered(ctx, s))) return;
     const [startTime, endTime] = s.slot.split('-');
     try {
-      const created = await api.createAppointment({ telegramId: chatOf(ctx), doctorId: s.doctorId, date: s.date, startTime, endTime });
+      const created = await api.createAppointment({ telegramId: chatOf(ctx), doctorId: s.doctorId, date: s.date, startTime, endTime, paymentMethod });
       await show(ctx, t(s.lang, 'booked'), backKb(s.lang, 'menu', 'main_menu'));
-      await sendTracker(chatOf(ctx), s.lang, created.id).catch((err) => log.warn('Kuzatuv kartasi yuborilmadi', err));
+      await sendTracker(chatOf(ctx), s.lang, created.id, created.paymentUrl).catch((err) => log.warn('Kuzatuv kartasi yuborilmadi', err));
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         return show(ctx, t(s.lang, 'slot_taken'), backKb(s.lang, 'back_dates'));
+      }
+      if (err instanceof ApiError && err.status === 400) {
+        // Masalan: BeCoin yetarli emas, klinikada to'lash yopilgan
+        return show(ctx, `⚠️ ${err.message}`, backKb(s.lang, 'back_dates'));
       }
       log.error('Booking error', err);
       await show(ctx, t(s.lang, 'error'), backKb(s.lang, 'menu', 'main_menu'));
@@ -346,12 +380,21 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
     return user?.language || 'UZ';
   }
 
+  /** Vidjet/tugma kodi → to'lov usuli. */
+  const METHODS: Record<string, PaymentMethod> = { K: 'PAY_AT_CLINIC', B: 'BECOIN', C: 'CLICK' };
+
   /** Jonli navbat javobi (vidjet ichida ko'rsatiladi). */
-  const liveAnswer = (live: LiveQueue) => {
+  const liveAnswer = (live: LiveQueue, lang: Language) => {
     const now = new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(11, 16);
     const q = live.queue;
     return JSON.stringify({
-      s: ({ PENDING: 'P', ACCEPTED: 'A', COMPLETED: 'C', CANCELLED: 'X', NO_SHOW: 'N' } as Record<string, string>)[live.status] || live.status,
+      s: ({ PENDING: 'P', ACCEPTED: 'A', COMPLETED: 'C', CANCELLED: 'X', NO_SHOW: 'N', PAYMENT_PENDING: 'W' } as Record<string, string>)[live.status] || live.status,
+      y: {
+        p: live.payment.status === 'PAID' ? 1 : 0,
+        m: ({ BECOIN: 'BeCoin', CLICK: 'Click' } as Record<string, string>)[live.payment.method || ''] || '',
+        a: live.payment.amount > 0 ? money(lang, live.payment.amount) : '',
+        h: live.payment.holdMinutesLeft,
+      },
       ci: live.checkedIn ? 1 : 0,
       q: q ? { a: q.ahead, t: q.total, d: q.done, c: q.currentTime, y: q.isYourTurn ? 1 : 0, l: q.delayMinutes, w: q.waitMinutes } : null,
       u: now,
@@ -413,20 +456,35 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
         const slots = await api.slots(parts[1], parts[2]);
         return answer(JSON.stringify({ a: slots.map((sl) => sl.start).slice(0, 100) }));
       }
+      if (parts[0] === 'P') {
+        const o = await api.paymentOptions(telegramId, parts[1]);
+        return answer(JSON.stringify({ p: money(lang, o.price), c: o.canPayAtClinic ? 1 : 0, b: money(lang, o.becoinBalance), be: o.becoinEnough ? 1 : 0, k: o.clickEnabled ? 1 : 0 }));
+      }
       if (parts[0] === 'B') {
-        // B:<doctorId>:<YYYY-MM-DD>:<HH>:<MM>
-        const [, doctorId, date, hh, mm] = parts;
+        // B:<doctorId>:<YYYY-MM-DD>:<HH>:<MM>:<K|B|C>
+        const [, doctorId, date, hh, mm, m] = parts;
         const start = `${hh}:${mm}`;
         const slot = (await api.slots(doctorId, date)).find((sl) => sl.start === start);
         if (!slot) return answer(JSON.stringify({ e: t(lang, 'slot_taken').replace(/^⚠️\s*/, '') }));
-        const created = await api.createAppointment({ telegramId, doctorId, date, startTime: slot.start, endTime: slot.end });
-        const live = await api.liveQueue(telegramId, created.id);
-        await raw('editMessageWidgetData', { chat_id: chatId, message_id: messageId, chat_data: trackerData(lang, live, helpers(lang)) });
+        const created = await api.createAppointment({
+          telegramId, doctorId, date, startTime: slot.start, endTime: slot.end, paymentMethod: METHODS[m] || 'PAY_AT_CLINIC',
+        });
+        const doctor = await api.doctor(doctorId).catch(() => null);
+        const done = JSON.stringify({
+          l: lang === 'RU' ? 'R' : 'U', m: 'K',
+          n: doctor ? `${doctor.firstName} ${doctor.lastName}`.slice(0, 60) : '', d: date, t: slot.start,
+        });
+        await raw('editMessageWidgetData', { chat_id: chatId, message_id: messageId, chat_data: done }).catch((err: unknown) => log.warn('editMessageWidgetData xatosi', err));
+        await sendTracker(chatId, lang, created.id, created.paymentUrl).catch((err) => log.warn('Kuzatuv kartasi yuborilmadi', err));
         return answer(JSON.stringify({ ok: 1 }));
+      }
+      if (parts[0] === 'Y') {
+        await api.payAppointment(telegramId, parts[1], 'BECOIN');
+        return answer(ru ? 'Оплачено BeCoin ✓' : 'BeCoin bilan to‘landi ✓');
       }
       if (parts[0] === 'L') {
         const live = await api.liveQueue(telegramId, parts[1]);
-        return answer(liveAnswer(live));
+        return answer(liveAnswer(live, lang));
       }
       if (parts[0] === 'W') {
         await sendTracker(chatId, lang, parts[1]);
@@ -442,9 +500,9 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
       log.error('Widget query xatosi', err);
       let message = err instanceof ApiError && err.status < 500 ? err.message : t(lang, 'error');
       if (err instanceof ApiError && err.status === 404 && /ro.yxatdan/i.test(err.message)) message = t(lang, 'need_start');
-      if (err instanceof ApiError && err.status === 409) message = t(lang, 'slot_taken');
+      if (err instanceof ApiError && err.status === 409 && data.startsWith('B:')) message = t(lang, 'slot_taken');
       // Navbat olish so'rovlari JSON kutadi
-      if (/^[RCDTBL]:/.test(data)) return answer(JSON.stringify({ e: message.slice(0, 300) }));
+      if (/^[RCDTBLP]:/.test(data)) return answer(JSON.stringify({ e: message.slice(0, 300) }));
       return answer(message.slice(0, 300));
     }
   }
@@ -613,6 +671,11 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
   bot.action('confirm_book', async (ctx) => {
     await ctx.answerCbQuery();
     await confirmBooking(ctx);
+  });
+
+  bot.action(/^confirm_book_([KBC])$/, async (ctx) => {
+    await ctx.answerCbQuery();
+    await confirmBooking(ctx, METHODS[ctx.match[1]]);
   });
 
   bot.action(/^cancel_app_(.+)$/, async (ctx) => {

@@ -1,11 +1,12 @@
 import { Module } from '@nestjs/common';
 import { DoctorsModule } from '../doctors/doctors.module';
 import { AppointmentsModule } from '../appointments/appointments.module';
+import { BillingModule } from '../billing/billing.module';
 import { BotClientGuard, InternalBotController } from './internal-bot.controller';
 import { InternalBotService } from './internal-bot.service';
 
 @Module({
-  imports: [DoctorsModule, AppointmentsModule],
+  imports: [DoctorsModule, AppointmentsModule, BillingModule],
   controllers: [InternalBotController],
   providers: [InternalBotService, BotClientGuard],
 })

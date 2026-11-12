@@ -15,7 +15,7 @@ import {
 import { ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { Public } from '../common/security';
 import { InternalBotService } from './internal-bot.service';
-import { BotCreateAppointmentDto, BotCrmLinkDto, BotLanguageDto, BotRegisterUserDto } from './internal-bot.dto';
+import { BotCreateAppointmentDto, BotCrmLinkDto, BotLanguageDto, BotPayDto, BotRegisterUserDto } from './internal-bot.dto';
 
 /**
  * Faqat bot kaliti (API_KEY_BOT) bilan kelgan so'rovlar o'tadi.
@@ -61,6 +61,18 @@ export class InternalBotController {
   @ApiOperation({ summary: 'Foydalanuvchi navbatlari (oxirgi 10 ta)' })
   appointments(@Param('telegramId') telegramId: string) {
     return this.service.userAppointments(telegramId);
+  }
+
+  @Get('users/:telegramId/payment-options')
+  @ApiOperation({ summary: 'Navbat to‘lovi imkoniyatlari (narx, BeCoin, Click, klinikada)' })
+  paymentOptions(@Param('telegramId') telegramId: string, @Query('doctorId') doctorId: string) {
+    return this.service.paymentOptions(telegramId, String(doctorId || ''));
+  }
+
+  @Post('users/:telegramId/appointments/:appointmentId/pay')
+  @ApiOperation({ summary: 'Navbatni BeCoin bilan to‘lash yoki Click havolasini olish' })
+  pay(@Param('telegramId') telegramId: string, @Param('appointmentId') appointmentId: string, @Body() dto: BotPayDto) {
+    return this.service.payAppointment(telegramId, appointmentId, dto.method);
   }
 
   @Get('users/:telegramId/appointments/:appointmentId/live')

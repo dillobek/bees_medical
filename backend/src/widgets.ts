@@ -21,7 +21,7 @@ const CSS =
   '.o{background:none;color:var(--tg-theme-destructive-text-color,#d33);box-shadow:inset 0 0 0 1px currentColor}' +
   '.g{font-size:12px;padding:2px 8px;border-radius:9px;background:var(--tg-theme-bg-color,#fff);white-space:nowrap}' +
   '.e{text-align:center;padding:14px 0 4px}.t{color:var(--tg-theme-accent-text-color,#c79a00);font-weight:600}' +
-  '.x{display:block;width:100%;text-align:left;border:0;font:inherit;color:inherit}.big{font:700 34px/1.1 system-ui,sans-serif}' +
+  '.x{display:block;width:100%;text-align:left;white-space:normal;border:0;font:inherit;color:inherit}.big{font:700 34px/1.1 system-ui,sans-serif}' +
   '.bar{height:6px;border-radius:3px;background:var(--tg-theme-bg-color,#fff);overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--tg-theme-button-color,#3390ec)}' +
   '.y{background:var(--tg-theme-button-color,#3390ec);color:var(--tg-theme-button-text-color,#fff);border-radius:14px;padding:12px;font-weight:600;text-align:center;margin-top:8px}' +
   '.gr{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}' +
@@ -36,15 +36,15 @@ const BASE_JS =
   "function go(c,f,q){if(!q){msg='…';R()}W.request(c).then(function(r){msg='';f?f(r&&r.result):msg=r&&r.result||'';q||H('success');R()},function(e){msg=T.er+(e&&e.code?' ('+e.code+')':'');q||H('error');R()})}";
 
 const APPOINTMENTS_JS =
-  "var L={U:{h:'Navbatlarim',e:\"Faol navbat yo'q\",x:'Bekor qilish',y:'Tasdiqlaysizmi?',P:'Kutilmoqda',A:'Qabul qilindi',C:'Tugallandi',X:'Bekor qilingan',k:'qoldi',s:'soat',mi:'daq',er:\"Xatolik, qayta urinib ko'ring\"}," +
-  "R:{h:'Мои записи',e:'Активных записей нет',x:'Отменить',y:'Точно отменить?',P:'Ожидание',A:'Принят',C:'Завершён',X:'Отменён',k:'осталось',s:'ч',mi:'мин',er:'Ошибка, попробуйте ещё раз'}},cf=null;" +
+  "var L={U:{h:'Navbatlarim',e:\"Faol navbat yo'q\",x:'Bekor qilish',y:'Tasdiqlaysizmi?',P:'Kutilmoqda',A:'Qabul qilindi',C:'Tugallandi',X:'Bekor qilingan',W:\"To'lov kutilmoqda\",N:'Kelinmagan',k:'qoldi',s:'soat',mi:'daq',er:\"Xatolik, qayta urinib ko'ring\"}," +
+  "R:{h:'Мои записи',e:'Активных записей нет',x:'Отменить',y:'Точно отменить?',P:'Ожидание',A:'Принят',C:'Завершён',X:'Отменён',W:'Ожидает оплаты',N:'Неявка',k:'осталось',s:'ч',mi:'мин',er:'Ошибка, попробуйте ещё раз'}},cf=null;" +
   // Toshkent vaqti (UTC+5) bo'yicha qabulgacha qolgan vaqt
   "function lf(a){var p=a.d.split('-'),h=a.t.split(':'),m=Math.round((Date.UTC(+p[0],p[1]-1,+p[2],h[0]-5,+h[1])-Date.now())/6e4);if(m<0||m>2880)return'';var hh=Math.floor(m/60);return T.k+': '+(hh?hh+' '+T.s+' ':'')+m%60+' '+T.mi}" +
   "function R(){var d=D(),a=d.a||[];T=L[d.l]||L.U;var h='<div class=\"h\"><span>📅 '+T.h+'</span><button class=\"b\" id=\"rf\">↻</button></div>';" +
   "if(!a.length)h+='<div class=\"e m\">'+T.e+'</div>';" +
   "a.forEach(function(x){var l=x.st=='P'||x.st=='A'?lf(x):'';h+='<div class=\"c\"><div class=\"r\" style=\"margin:0\"><span class=\"n\">'+E(x.n)+'</span><span class=\"g\">'+E(T[x.st]||x.st)+'</span></div>'+" +
   "'<div class=\"m\">'+E(x.s)+(x.c?' · '+E(x.c):'')+'</div><div class=\"r\"><span>🕐 '+E(x.d.slice(8)+'.'+x.d.slice(5,7))+' '+E(x.t)+(x.p?' <span class=\"m\">· '+E(x.p)+'</span>':'')+'</span>'+" +
-  "(x.st=='P'||x.st=='A'?'<span>'+(x.st=='P'?'<button class=\"b o\" data-i=\"'+E(x.i)+'\">'+(cf==x.i?T.y:T.x)+'</button> ':'')+'<button class=\"b k\" data-w=\"'+E(x.i)+'\">📍</button></span>':'')+'</div>'+(l?'<div class=\"t\" style=\"font-size:13px;margin-top:4px\">⏳ '+l+'</div>':'')+'</div>'});" +
+  "('PAW'.indexOf(x.st)>=0?'<span>'+(x.st!='A'?'<button class=\"b o\" data-i=\"'+E(x.i)+'\">'+(cf==x.i?T.y:T.x)+'</button> ':'')+'<button class=\"b k\" data-w=\"'+E(x.i)+'\">📍</button></span>':'')+'</div>'+(l?'<div class=\"t\" style=\"font-size:13px;margin-top:4px\">⏳ '+l+'</div>':'')+'</div>'});" +
   "if(msg)h+='<div class=\"m e\">'+E(msg)+'</div>';document.getElementById('w').innerHTML=h}" +
   "document.addEventListener('click',function(v){var b=v.target.closest('button');if(!b)return;if(b.id=='rf')return go('r');var w=b.getAttribute('data-w');if(w)return go('W:'+w);var i=b.getAttribute('data-i');if(cf!=i){cf=i;H();return R()}cf=null;go('c:'+i)});" +
   "W.onEvent('chatDataChanged',R);R();setInterval(R,6e4);W.ready&&W.ready();";
@@ -63,41 +63,67 @@ const DIAGNOSES_JS =
   "W.onEvent('chatDataChanged',R);R();W.ready&&W.ready();";
 
 /**
- * Navbat olish + jonli kuzatuv. chat_data: {l, m:'B'} — navbat olish rejimi,
- * {l, m:'L', i, n, s, c, d, t} — olingan navbat kuzatuvi (bot yozadi).
- * So'rovlar: R:off · C:region:off · D:clinic:off · T:doctor:date · B:doctor:date:HH:MM · L:appointment
+ * Navbat olish (to'lov usuli bilan). chat_data: {l, m:'B'} — navbat olish,
+ * {l, m:'K', n, d, t} — navbat olindi (bot yozadi; kuzatuv kartasi alohida keladi).
+ * So'rovlar: R:off · C:region:off · D:clinic:off · T:doctor:date · P:doctor · B:doctor:date:HH:MM:usul(K|B|C)
  */
-const BOOKING_JS = String.raw`var L={U:{h:'Navbat olish',r:'Hududni tanlang',c:'Klinikani tanlang',d:'Shifokorni tanlang',t:'Kun va vaqtni tanlang',b:'‹ Orqaga',mo:"Yana ko'rsatish",td:'Bugun',tm:'Ertaga',ns:"Bo'sh vaqt yo'q",ok:'Navbat olish',er:"Xatolik, qayta urinib ko'ring",lv:'Jonli navbat',ah:'Oldingizda',pp:'kishi',yt:'Sizning navbatingiz! Kabinetga kiring',cu:'Hozir qabulda',w:'Taxminiy kutish',dl:'Shifokor kechikmoqda',mi:'daq',s:'soat',dy:'kun',lf:'Qabulgacha',ci:"Klinikada ro'yxatdan o'tgansiz",C:"Qabul tugadi ✓ Tashxis «Tashxislarim» bo'limida",X:'Navbat bekor qilingan',N:'Qabulga kelinmadi',up:'Yangilandi',dn:'qabul qilindi',P:'Kutilmoqda',A:'Tasdiqlangan'},
-R:{h:'Запись к врачу',r:'Выберите регион',c:'Выберите клинику',d:'Выберите врача',t:'Выберите день и время',b:'‹ Назад',mo:'Показать ещё',td:'Сегодня',tm:'Завтра',ns:'Нет свободного времени',ok:'Записаться',er:'Ошибка, попробуйте ещё раз',lv:'Живая очередь',ah:'Перед вами',pp:'чел.',yt:'Ваша очередь! Проходите в кабинет',cu:'Сейчас на приёме',w:'Примерное ожидание',dl:'Врач задерживается',mi:'мин',s:'ч',dy:'дн',lf:'До приёма',ci:'Вы отметились в клинике',C:'Приём завершён ✓ Диагноз в «Мои диагнозы»',X:'Запись отменена',N:'Неявка',up:'Обновлено',dn:'принято',P:'Ожидание',A:'Подтверждена'}},
-st=[],cu=null,sl=null,bk=0,lv=null,lt=0;
+const BOOKING_JS = String.raw`var L={U:{h:'Navbat olish',r:'Hududni tanlang',c:'Klinikani tanlang',d:'Shifokorni tanlang',t:'Kun va vaqtni tanlang',b:'‹ Orqaga',mo:"Yana ko'rsatish",td:'Bugun',tm:'Ertaga',ns:"Bo'sh vaqt yo'q",er:"Xatolik, qayta urinib ko'ring",py:"To'lov usuli",K:"🏥 Klinikada to'layman",B:'🪙 BeCoin bilan',C:'💳 Click orqali',bl:'balans',nb:"BeCoin yetarli emas",nk:"Klinikada to'lash yopilgan (2 marta kelinmagan)",no:"Hozir to'lov usuli yo'q",dn:'Navbat olindi ✓',dk:'Jonli navbat kartasi pastda'},
+R:{h:'Запись к врачу',r:'Выберите регион',c:'Выберите клинику',d:'Выберите врача',t:'Выберите день и время',b:'‹ Назад',mo:'Показать ещё',td:'Сегодня',tm:'Завтра',ns:'Нет свободного времени',er:'Ошибка, попробуйте ещё раз',py:'Способ оплаты',K:'🏥 Оплачу в клинике',B:'🪙 Оплатить BeCoin',C:'💳 Оплатить через Click',bl:'баланс',nb:'Недостаточно BeCoin',nk:'Оплата в клинике закрыта (2 неявки)',no:'Сейчас нет способа оплаты',dn:'Вы записаны ✓',dk:'Карточка живой очереди ниже'}},
+st=[],cu=null,sl=null,po=null,bk=0;
 function dk(i){var d=new Date(Date.now()+18e6+i*864e5);return d.toISOString().slice(0,10)}
-function fm(m){m=Math.max(0,Math.round(m));var d=Math.floor(m/1440),h=Math.floor(m%1440/60);return d?d+' '+T.dy+' '+h+' '+T.s:(h?h+' '+T.s+' ':'')+m%60+' '+T.mi}
-function ld(c,a){go(c,function(r){var j;try{j=JSON.parse(r)}catch(e){return msg=T.er}if(j.e)return msg=j.e;cu.a=a&&cu.a?cu.a.concat(j.a):j.a;cu.n=j.n})}
+function J(r){try{return JSON.parse(r)}catch(e){return{e:T.er}}}
+function ld(c,a){go(c,function(r){var j=J(r);if(j.e)return msg=j.e;cu.a=a&&cu.a?cu.a.concat(j.a):j.a;cu.n=j.n})}
 function op(k,id,q){if(cu)st.push(cu);cu={k:k,id:id};sl=null;ld(q)}
-function BK(){var h='<div class="h"><span>📋 '+T.h+'</span>'+(st.length?'<button class="b k" data-b="1">'+T.b+'</button>':'')+'</div>';
+function PY(){var h='<div class="m" style="margin-top:8px">'+T.py+'</div>';if(!po)return h+'<div class="m">…</div>';
+var o=[];if(po.c)o.push('<button class="b k x" data-m="K">'+T.K+'</button>');
+if(po.k)o.push('<button class="b x" data-m="C">'+T.C+' · '+E(po.p)+'</button>');
+o.push(po.be?'<button class="b k x" data-m="B">'+T.B+' · '+T.bl+': '+E(po.b)+'</button>':'<div class="m">🪙 '+T.nb+' ('+T.bl+': '+E(po.b)+')</div>');
+if(!po.c)o.push('<div class="m">'+T.nk+'</div>');if(!po.c&&!po.k&&!po.be)o.push('<div class="m">'+T.no+'</div>');
+return h+o.join('<div style="height:6px"></div>')}
+function BK(){var d=D(),h='<div class="h"><span>📋 '+T.h+'</span>'+(st.length&&!bk?'<button class="b k" data-b="1">'+T.b+'</button>':'')+'</div>';
+if(d.m=='K')return h+'<div class="y">'+T.dn+'</div><div class="c"><b>'+E(d.n)+'</b><div>🕐 '+E(d.d.slice(8)+'.'+d.d.slice(5,7))+' '+E(d.t)+'</div><div class="m">👇 '+T.dk+'</div></div>';
 if(bk)return h+'<div class="e m">…</div>';if(!cu){cu={k:'r'};ld('R:0');return h}
 h+='<div class="m" style="margin-top:4px">'+T[cu.k]+'</div>';var a=cu.a;
 if(cu.k=='t'){h+='<div class="r" style="justify-content:start">';[0,1].forEach(function(i){h+='<button class="b k'+(cu.dt==dk(i)?' on':'')+'" data-dt="'+dk(i)+'">'+(i?T.tm:T.td)+'</button>'});h+='</div>';
 if(a){h+=a.length?'<div class="gr">'+a.map(function(t){return'<button class="b k'+(sl==t?' on':'')+'" data-s="'+E(t)+'">'+E(t)+'</button>'}).join('')+'</div>':'<div class="e m">'+T.ns+'</div>'}
-if(sl)h+='<div class="c"><b>'+E(cu.dn[1])+'</b><div class="m">'+E(cu.dn[2])+' · '+E(cu.dn[3])+'</div><div>🕐 '+E(cu.dt.slice(8)+'.'+cu.dt.slice(5,7))+' '+E(sl)+'</div><button class="b" style="width:100%;margin-top:8px;padding:10px" data-ok="1">'+T.ok+'</button></div>';return h}
+if(sl)h+='<div class="c"><b>'+E(cu.dn[1])+'</b><div class="m">'+E(cu.dn[2])+' · '+E(cu.dn[3])+'</div><div>🕐 '+E(cu.dt.slice(8)+'.'+cu.dt.slice(5,7))+' '+E(sl)+'</div>'+PY()+'</div>';return h}
 (a||[]).forEach(function(x,i){h+='<button class="c x" data-p="'+i+'"><span class="n">'+E(x[1])+'</span>'+(x[2]?'<div class="m">'+E(x[2])+(x[3]?' · '+E(x[3]):'')+'</div>':'')+'</button>'});
 if(cu.n)h+='<button class="b k" style="width:100%;margin-top:8px" data-mo="1">'+T.mo+'</button>';return h}
-function LV(d){var h='<div class="h"><span>📍 '+T.lv+'</span><button class="b" id="rf">↻</button></div><div class="c"><div class="n">'+E(d.n)+'</div><div class="m">'+E(d.s)+(d.c?' · '+E(d.c):'')+'</div><div>🕐 '+E(d.d.slice(8)+'.'+d.d.slice(5,7))+' '+E(d.t)+'</div>';
-var v=lv||{},q=v.q;if(v.ci)h+='<div class="t" style="font-size:13px;margin-top:4px">✓ '+T.ci+'</div>';h+='</div>';
-if(T[v.s]&&'CXN'.indexOf(v.s)>=0)return h+'<div class="y">'+T[v.s]+'</div>';
-if(q&&q.y)return h+'<div class="y">🔔 '+T.yt+'</div>';
-if(q){h+='<div class="c"><div class="r" style="margin:0"><span>'+T.ah+'</span><span class="m">'+q.d+'/'+q.t+' '+T.dn+'</span></div><div><span class="big">'+q.a+'</span> '+T.pp+'</div><div class="bar"><i style="width:'+Math.round(q.d*100/Math.max(1,q.t))+'%"></i></div>'+
+function R(){var d=D();T=L[d.l]||L.U;document.getElementById('w').innerHTML=BK()+(msg?'<div class="m e">'+E(msg)+'</div>':'')}
+document.addEventListener('click',function(v){var b=v.target.closest('button');if(!b||bk)return;var g=function(k){return b.getAttribute('data-'+k)};
+if(g('b')){cu=st.pop()||null;sl=null;return R()}if(g('mo'))return ld(cu.k.toUpperCase()+':'+cu.id+':'+cu.a.length,1);
+if(g('dt')){cu.dt=g('dt');cu.a=null;sl=null;return ld('T:'+cu.id+':'+cu.dt)}
+if(g('s')){sl=g('s');H();if(!po)go('P:'+cu.id,function(r){var j=J(r);if(j.e)msg=j.e;else po=j},1);return R()}
+var m=g('m');if(m){var c=cu;return go('B:'+c.id+':'+c.dt+':'+sl+':'+m,function(r){var j=J(r);if(j.e)msg=j.e;else{bk=1;st=[]}})}
+var p=g('p');if(p==null)return;var x=cu.a[+p];if(cu.k=='r')op('c',x[0],'C:'+x[0]+':0');else if(cu.k=='c')op('d',x[0],'D:'+x[0]+':0');else{st.push(cu);cu={k:'t',id:x[0],dn:x,dt:dk(0)};sl=null;po=null;ld('T:'+x[0]+':'+cu.dt)}});
+W.onEvent('chatDataChanged',function(){bk=0;R()});R();W.ready&&W.ready();`
+  .replace(/\n/g, '');
+
+/**
+ * Jonli navbat + to'lov holati. chat_data: {l, i, n, s, c, d, t, u?} (u — Click havolasi).
+ * So'rovlar: L:navbat (holat) · Y:navbat (BeCoin bilan to'lash)
+ */
+const TRACKER_JS = String.raw`var L={U:{lv:'Jonli navbat',ah:'Oldingizda',pp:'kishi',yt:'Sizning navbatingiz! Kabinetga kiring',cu:'Hozir qabulda',w:'Taxminiy kutish',dl:'Shifokor kechikmoqda',mi:'daq',s:'soat',dy:'kun',lf:'Qabulgacha',ci:"Klinikada ro'yxatdan o'tgansiz",C:"Qabul tugadi ✓ Tashxis «Tashxislarim» bo'limida",X:'Navbat bekor qilingan',N:'Qabulga kelinmadi',up:'Yangilandi',dn:'qabul qilindi',er:"Xatolik, qayta urinib ko'ring",wp:"To'lov kutilmoqda",hl:'Vaqt band turadi',pd:"To'langan ✓",pc:"Klinikada to'lanadi",ck:'💳 Click orqali',bc:'🪙 BeCoin bilan'},
+R:{lv:'Живая очередь',ah:'Перед вами',pp:'чел.',yt:'Ваша очередь! Проходите в кабинет',cu:'Сейчас на приёме',w:'Примерное ожидание',dl:'Врач задерживается',mi:'мин',s:'ч',dy:'дн',lf:'До приёма',ci:'Вы отметились в клинике',C:'Приём завершён ✓ Диагноз в «Мои диагнозы»',X:'Запись отменена',N:'Неявка',up:'Обновлено',dn:'принято',er:'Ошибка, попробуйте ещё раз',wp:'Ожидается оплата',hl:'Время забронировано ещё',pd:'Оплачено ✓',pc:'Оплата в клинике',ck:'💳 Через Click',bc:'🪙 Оплатить BeCoin'}},lv=null,lt=0;
+function fm(m){m=Math.max(0,Math.round(m));var d=Math.floor(m/1440),h=Math.floor(m%1440/60);return d?d+' '+T.dy+' '+h+' '+T.s:(h?h+' '+T.s+' ':'')+m%60+' '+T.mi}
+function PB(d,y){var b='<div class="r" style="justify-content:start">'+(d.u?'<button class="b" data-u="1">'+T.ck+'</button>':'')+'<button class="b k" data-y="1">'+T.bc+'</button></div>';
+if(!y)return'';if(y.p)return'<div class="t" style="margin-top:4px">'+T.pd+(y.m?' · '+E(y.m):'')+'</div>';
+if(v().s=='W')return'<div class="c"><b>💳 '+T.wp+' · '+E(y.a)+'</b>'+(y.h!=null?'<div class="m">⏳ '+T.hl+': '+y.h+' '+T.mi+'</div>':'')+b+'</div>';
+return'<div class="m" style="margin-top:4px">💰 '+T.pc+': '+E(y.a)+'</div>'+('PA'.indexOf(v().s)>=0&&y.a?b:'')}
+function v(){return lv||{}}
+function R(){var d=D();T=L[d.l]||L.U;var h='<div class="h"><span>📍 '+T.lv+'</span><button class="b" id="rf">↻</button></div><div class="c"><div class="n">'+E(d.n)+'</div><div class="m">'+E(d.s)+(d.c?' · '+E(d.c):'')+'</div><div>🕐 '+E((d.d||'').slice(8)+'.'+(d.d||'').slice(5,7))+' '+E(d.t)+'</div>';
+var o=v(),q=o.q;if(o.ci)h+='<div class="t" style="font-size:13px;margin-top:4px">✓ '+T.ci+'</div>';h+=PB(d,o.y)+'</div>';
+if(T[o.s]&&'CXN'.indexOf(o.s)>=0)h+='<div class="y">'+T[o.s]+'</div>';
+else if(q&&q.y)h+='<div class="y">🔔 '+T.yt+'</div>';
+else if(q){h+='<div class="c"><div class="r" style="margin:0"><span>'+T.ah+'</span><span class="m">'+q.d+'/'+q.t+' '+T.dn+'</span></div><div><span class="big">'+q.a+'</span> '+T.pp+'</div><div class="bar"><i style="width:'+Math.round(q.d*100/Math.max(1,q.t))+'%"></i></div>'+
 (q.c?'<div class="m" style="margin-top:6px">'+T.cu+': '+E(q.c)+'</div>':'')+'<div class="t" style="margin-top:4px">⏳ '+T.w+': ~'+fm(q.w)+'</div>'+(q.l>5?'<div class="m" style="color:var(--tg-theme-destructive-text-color,#d33)">'+T.dl+' ~'+fm(q.l)+'</div>':'')+'</div>'}
-else{var p=d.d.split('-'),t=d.t.split(':'),m=(Date.UTC(+p[0],p[1]-1,+p[2],t[0]-5,+t[1])-Date.now())/6e4;h+='<div class="c"><div class="m">'+(m>0?T.lf:T[v.s]||'')+'</div>'+(m>0?'<div class="big">'+fm(m)+'</div>':'')+'</div>'}
-return h+(v.u?'<div class="m" style="margin-top:6px;text-align:right">'+T.up+' '+E(v.u)+'</div>':'')}
-function R(){var d=D();T=L[d.l]||L.U;document.getElementById('w').innerHTML=(d.m=='L'?LV(d):BK())+(msg?'<div class="m e">'+E(msg)+'</div>':'')}
-function tk(f){var d=D();if(d.m!='L')return;var n=Date.now(),iv=lv&&lv.q?2e4:12e4;if(!f&&n-lt<iv)return;lt=n;go('L:'+d.i,function(r){try{var j=JSON.parse(r);if(j.q&&j.q.y&&!(lv&&lv.q&&lv.q.y))H('warning');lv=j}catch(e){}},!f)}
-document.addEventListener('click',function(v){var b=v.target.closest('button');if(!b)return;var g=function(k){return b.getAttribute('data-'+k)};
-if(b.id=='rf')return tk(1);if(g('b')){cu=st.pop()||null;sl=null;return R()}if(g('mo'))return ld(cu.k.toUpperCase()+':'+cu.id+':'+cu.a.length,1);
-if(g('dt')){cu.dt=g('dt');cu.a=null;sl=null;return ld('T:'+cu.id+':'+cu.dt)}if(g('s')){sl=g('s');H();return R()}
-if(g('ok')){var c=cu;return go('B:'+c.id+':'+c.dt+':'+sl,function(r){var j={};try{j=JSON.parse(r)}catch(e){}if(j.e)msg=j.e;else{bk=1;st=[];cu=null;sl=null}})}
-var p=g('p');if(p==null)return;var x=cu.a[+p];if(cu.k=='r')op('c',x[0],'C:'+x[0]+':0');else if(cu.k=='c')op('d',x[0],'D:'+x[0]+':0');else{st.push(cu);cu={k:'t',id:x[0],dn:x,dt:dk(0)};sl=null;ld('T:'+x[0]+':'+cu.dt)}});
-W.onEvent('chatDataChanged',function(){bk=0;lv=null;R();tk(1)});R();tk(1);setInterval(function(){tk()},5e3);setInterval(R,6e4);W.ready&&W.ready();`
+else if(o.s&&o.s!='W'&&d.d){var p=d.d.split('-'),t=d.t.split(':'),m=(Date.UTC(+p[0],p[1]-1,+p[2],t[0]-5,+t[1])-Date.now())/6e4;if(m>0)h+='<div class="c"><div class="m">'+T.lf+'</div><div class="big">'+fm(m)+'</div></div>'}
+document.getElementById('w').innerHTML=h+(o.u?'<div class="m" style="margin-top:6px;text-align:right">'+T.up+' '+E(o.u)+'</div>':'')+(msg?'<div class="m e">'+E(msg)+'</div>':'')}
+function tk(f){var d=D(),n=Date.now(),iv=lv&&(lv.q||lv.s=='W')?2e4:12e4;if(!d.i||!f&&n-lt<iv)return;lt=n;go('L:'+d.i,function(r){try{var j=JSON.parse(r);if(j.e){msg=j.e;return}if(j.q&&j.q.y&&!(lv&&lv.q&&lv.q.y))H('warning');lv=j}catch(e){}},!f)}
+document.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;if(b.id=='rf')return tk(1);
+if(b.getAttribute('data-u')){try{W.openLink(D().u)}catch(x){msg=T.er;R()}return}
+if(b.getAttribute('data-y'))go('Y:'+D().i,function(r){msg=r||'';lt=0;setTimeout(function(){tk(1)},300)})});
+W.onEvent('chatDataChanged',function(){R();tk(1)});R();tk(1);setInterval(function(){tk()},5e3);setInterval(R,6e4);W.ready&&W.ready();`
   .replace(/\n/g, '');
 
 const page = (js: string) =>
@@ -106,6 +132,7 @@ const page = (js: string) =>
 export const APPOINTMENTS_WIDGET = page(APPOINTMENTS_JS);
 export const DIAGNOSES_WIDGET = page(DIAGNOSES_JS);
 export const BOOKING_WIDGET = page(BOOKING_JS);
+export const TRACKER_WIDGET = page(TRACKER_JS);
 
 /** Telegram limitlari: 32 KB xom, 4 KB siqilgan. */
 export function widgetSize(html: string) {
@@ -132,7 +159,7 @@ function fit<T>(lang: Language, items: T[], shrink: (item: T, level: number) => 
   return JSON.stringify({ l, a: [] });
 }
 
-const STATUS: Record<string, string> = { PENDING: 'P', ACCEPTED: 'A', COMPLETED: 'C', CANCELLED: 'X' };
+const STATUS: Record<string, string> = { PENDING: 'P', ACCEPTED: 'A', COMPLETED: 'C', CANCELLED: 'X', PAYMENT_PENDING: 'W', NO_SHOW: 'N' };
 
 /** Navbatlar vidjeti holati: avval faol (kutilmoqda/qabul qilingan) navbatlar, keyin oxirgilari. */
 export function appointmentsData(
@@ -141,7 +168,7 @@ export function appointmentsData(
   helpers: { name: (item: { nameUz: string; nameRu: string } | null) => string; money: (v: number | null | undefined) => string },
 ) {
   const active = list
-    .filter((a) => a.status === 'PENDING' || a.status === 'ACCEPTED')
+    .filter((a) => a.status === 'PENDING' || a.status === 'ACCEPTED' || a.status === 'PAYMENT_PENDING')
     .sort((a, b) => `${a.date}${a.startTime}`.localeCompare(`${b.date}${b.startTime}`));
   const rest = list.filter((a) => !active.includes(a)).sort((a, b) => `${b.date}${b.startTime}`.localeCompare(`${a.date}${a.startTime}`));
   const items = [...active, ...rest].slice(0, 3);
@@ -206,6 +233,7 @@ export function trackerData(
   lang: Language,
   live: LiveQueue,
   helpers: { name: (item: { nameUz: string; nameRu: string } | null) => string },
+  paymentUrl?: string | null,
 ) {
   return JSON.stringify({
     l: lang === 'RU' ? 'R' : 'U',
@@ -216,5 +244,6 @@ export function trackerData(
     c: cut(helpers.name(live.doctor.clinic), 60),
     d: live.date,
     t: live.startTime,
+    ...(paymentUrl ? { u: paymentUrl } : {}),
   });
 }

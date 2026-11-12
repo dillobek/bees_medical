@@ -4,7 +4,10 @@ import { PrismaService } from '../common/prisma.service';
 import { RedisService } from '../common/redis.service';
 import { DoctorsService } from '../doctors/doctors.service';
 import { AppointmentsService } from '../appointments/appointments.service';
-import { tashkentNow, toMinutes } from '../billing/billing.service';
+import { BillingService, CLICK_HOLD_MINUTES, tashkentNow, toMinutes } from '../billing/billing.service';
+import { ClickService } from '../billing/click.service';
+import { SettingsService } from '../billing/settings.service';
+import { WalletService } from '../billing/wallet.service';
 import { BotCreateAppointmentDto, BotCrmLinkDto, BotRegisterUserDto, isDate, isTelegramId } from './internal-bot.dto';
 
 const doctorPublic = {
@@ -30,6 +33,10 @@ export class InternalBotService {
     private readonly redis: RedisService,
     private readonly doctors: DoctorsService,
     private readonly appointments: AppointmentsService,
+    private readonly billing: BillingService,
+    private readonly click: ClickService,
+    private readonly settings: SettingsService,
+    private readonly wallet: WalletService,
   ) {}
 
   private tg(telegramId: string): bigint {
@@ -128,8 +135,66 @@ export class InternalBotService {
       startTime: dto.startTime,
       endTime: dto.endTime,
       userId: user.id,
+      paymentMethod: dto.paymentMethod,
+    } as any);
+    const paymentUrl =
+      appointment.status === 'PAYMENT_PENDING'
+        ? (await this.click.createForAppointment(user.id, appointment.id).catch(() => null))?.data.paymentUrl || null
+        : null;
+    return { id: appointment.id, status: appointment.status, paymentStatus: appointment.paymentStatus, paymentUrl };
+  }
+
+  /** Shifokorga navbat olishdagi to'lov imkoniyatlari: narx, BeCoin balansi, Click, "klinikada to'lash". */
+  async paymentOptions(telegramId: string, doctorId: string) {
+    const user = await this.requireUser(telegramId);
+    const doctor = await this.prisma.doctor.findFirst({
+      where: { id: doctorId, isActive: true },
+      select: { price: true, firstVisitPrice: true },
     });
-    return { id: appointment.id, status: appointment.status };
+    if (!doctor) throw new NotFoundException('Shifokor topilmadi');
+    const price = doctor.firstVisitPrice || doctor.price || 0;
+    const [policy, summary] = await Promise.all([this.billing.policy(user.id), this.wallet.summary(user.id)]);
+    return {
+      price,
+      canPayAtClinic: policy.canPayAtClinic,
+      becoinBalance: summary.balance,
+      becoinEnough: price > 0 && summary.balance >= price,
+      clickEnabled: price > 0 && policy.clickEnabled,
+    };
+  }
+
+  /** Olingan, hali to'lanmagan navbatni to'lash: BeCoin — darhol, Click — havola. */
+  async payAppointment(telegramId: string, appointmentId: string, method: 'BECOIN' | 'CLICK') {
+    const user = await this.requireUser(telegramId);
+    const a = await this.prisma.appointment.findFirst({ where: { id: appointmentId, userId: user.id } });
+    if (!a) throw new NotFoundException('Navbat topilmadi');
+    if (a.paymentStatus === 'PAID') throw new ConflictException('Navbat allaqachon to‘langan');
+    if (!['PENDING', 'ACCEPTED', 'PAYMENT_PENDING'].includes(a.status)) throw new BadRequestException('Bu navbatni to‘lab bo‘lmaydi');
+    const amount = a.finalPrice ?? a.basePrice ?? 0;
+    if (amount <= 0) throw new BadRequestException('Navbat narxi belgilanmagan — klinikada to‘lanadi');
+    if (method === 'CLICK') {
+      if (!(await this.settings.clickConfigured())) throw new BadRequestException('Click to‘lovi hali ulanmagan');
+      const link = await this.click.createForAppointment(user.id, a.id);
+      return { paid: false, paymentUrl: link.data.paymentUrl };
+    }
+    await this.prisma.$transaction(async (tx) => {
+      // Ikki marta bosilsa ham bir marta yechiladi (idempotencyKey + holatni qayta tekshirish)
+      const fresh = await tx.appointment.findUniqueOrThrow({ where: { id: a.id } });
+      if (fresh.paymentStatus === 'PAID') throw new ConflictException('Navbat allaqachon to‘langan');
+      await this.wallet.move(tx, user.id, -amount, 'PAYMENT', { appointmentId: a.id, description: 'Navbat to‘lovi', idempotencyKey: `pay:${a.id}` });
+      await tx.appointment.update({
+        where: { id: a.id },
+        data: {
+          paymentStatus: 'PAID',
+          paymentMethod: 'BECOIN',
+          paidAmount: amount,
+          beCoinPaid: amount,
+          paidAt: new Date(),
+          ...(a.status === 'PAYMENT_PENDING' ? { status: 'PENDING' } : {}),
+        },
+      });
+    });
+    return { paid: true, paymentUrl: null };
   }
 
   async userAppointments(telegramId: string) {
@@ -143,6 +208,9 @@ export class InternalBotService {
         endTime: true,
         status: true,
         finalPrice: true,
+        basePrice: true,
+        paymentStatus: true,
+        paymentMethod: true,
         doctor: { select: doctorPublic },
         diagnosis: { select: { description: true, prescription: true } },
       },
@@ -158,10 +226,12 @@ export class InternalBotService {
    */
   async liveQueue(telegramId: string, appointmentId: string) {
     const user = await this.requireUser(telegramId);
+    await this.billing.releaseStaleClickHolds();
     const mine = await this.prisma.appointment.findFirst({
       where: { id: appointmentId, userId: user.id },
       select: {
         id: true, doctorId: true, date: true, startTime: true, endTime: true, status: true, checkedInAt: true,
+        createdAt: true, paymentStatus: true, paymentMethod: true, finalPrice: true, basePrice: true,
         doctor: { select: doctorPublic },
       },
     });
@@ -178,6 +248,16 @@ export class InternalBotService {
       doctor: mine.doctor,
       today: day === now.key,
       minutesToStart: day === now.key ? toMinutes(mine.startTime) - now.minutes : null,
+      payment: {
+        status: mine.paymentStatus,
+        method: mine.paymentMethod,
+        amount: mine.finalPrice ?? mine.basePrice ?? 0,
+        // Click to'lovi kutilayotgan bo'lsa — vaqt qancha band turadi
+        holdMinutesLeft:
+          mine.status === 'PAYMENT_PENDING'
+            ? Math.max(0, Math.ceil(CLICK_HOLD_MINUTES - (Date.now() - mine.createdAt.getTime()) / 60000))
+            : null,
+      },
     };
     if (day !== now.key || !['PENDING', 'ACCEPTED'].includes(mine.status)) return { ...base, queue: null };
 
@@ -216,8 +296,11 @@ export class InternalBotService {
       select: { id: true, status: true },
     });
     if (!appointment) throw new NotFoundException('Navbat topilmadi');
-    if (appointment.status !== 'PENDING') throw new ConflictException('Faqat kutilayotgan navbatni bekor qilish mumkin');
-    await this.prisma.appointment.update({ where: { id: appointment.id }, data: { status: 'CANCELLED' } });
+    if (appointment.status !== 'PENDING' && appointment.status !== 'PAYMENT_PENDING') {
+      throw new ConflictException('Faqat kutilayotgan navbatni bekor qilish mumkin');
+    }
+    // Oldindan to'langan bo'lsa (BeCoin/Click) pul BeCoin hamyoniga qaytadi
+    await this.billing.cancelAppointment(appointment.id);
     return { ok: true };
   }
 
