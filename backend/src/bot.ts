@@ -87,6 +87,17 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
       [Markup.button.callback(t(lang, 'main_menu'), 'menu')],
     ]);
 
+  /** Tugmalarni 2 tadan qatorga joylaydi. */
+  function pairs<T>(items: T[]): T[][] {
+    const rows: T[][] = [];
+    for (let i = 0; i < items.length; i += 2) rows.push(items.slice(i, i + 2));
+    return rows;
+  }
+
+  /** [id, nom, ...] ro'yxatini nom bo'yicha alifbo tartibida saralaydi. */
+  const sortByName = (items: string[][], lang: Language) =>
+    items.sort((a, b) => a[1].localeCompare(b[1], lang === 'RU' ? 'ru' : 'uz'));
+
   const langKb = Markup.inlineKeyboard([
     [Markup.button.callback("🇺🇿 O'zbek tili", 'lang_uz')],
     [Markup.button.callback('🇷🇺 Русский язык', 'lang_ru')],
@@ -187,7 +198,8 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
   async function showRegions(ctx: Context) {
     const s = session(chatOf(ctx));
     const regions = await api.regions();
-    const rows = regions.map((r) => [Markup.button.callback(`📍 ${name(s.lang, r)}`, `region_${r.id}`)]);
+    const sorted = [...regions].sort((a, b) => name(s.lang, a).localeCompare(name(s.lang, b), s.lang === 'RU' ? 'ru' : 'uz'));
+    const rows = pairs(sorted.map((r) => Markup.button.callback(name(s.lang, r), `region_${r.id}`)));
     rows.push([Markup.button.callback(t(s.lang, 'back'), 'menu')]);
     await show(ctx, t(s.lang, 'select_region'), Markup.inlineKeyboard(rows));
   }
@@ -196,7 +208,8 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
     const s = session(chatOf(ctx));
     const clinics = await api.clinics(regionId);
     if (!clinics.length) return show(ctx, t(s.lang, 'no_clinics'), backKb(s.lang, 'back_regions'));
-    const rows = clinics.map((c) => [Markup.button.callback(`🏥 ${name(s.lang, c)}`, `clinic_${c.id}`)]);
+    const sorted = [...clinics].sort((a, b) => name(s.lang, a).localeCompare(name(s.lang, b), s.lang === 'RU' ? 'ru' : 'uz'));
+    const rows = pairs(sorted.map((c) => Markup.button.callback(name(s.lang, c), `clinic_${c.id}`)));
     rows.push([Markup.button.callback(t(s.lang, 'back'), 'back_regions')]);
     await show(ctx, t(s.lang, 'select_clinic'), Markup.inlineKeyboard(rows));
   }
@@ -440,11 +453,11 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
       const off = (v: string | undefined) => Math.max(0, Math.min(500, Number(v) || 0));
       if (parts[0] === 'R') {
         const list = await api.regions();
-        return answer(pageOf(list.map((r) => [r.id, name(lang, r)]), off(parts[1])));
+        return answer(pageOf(sortByName(list.map((r) => [r.id, name(lang, r)]), lang), off(parts[1])));
       }
       if (parts[0] === 'C') {
         const list = await api.clinics(parts[1]);
-        return answer(pageOf(list.map((c) => [c.id, name(lang, c)]), off(parts[2])));
+        return answer(pageOf(sortByName(list.map((c) => [c.id, name(lang, c)]), lang), off(parts[2])));
       }
       if (parts[0] === 'D') {
         const list = await api.doctors(parts[1]);

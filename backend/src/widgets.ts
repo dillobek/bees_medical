@@ -13,7 +13,7 @@ import type { Appointment, Diagnosis, Language, LiveQueue } from './api';
 
 const CSS =
   '*{box-sizing:border-box}body{margin:0;font:15px/1.35 system-ui,sans-serif;color:var(--tg-theme-text-color,#111)}' +
-  '.w{padding:10px 12px 12px;max-height:600px;overflow-y:auto}.h{display:flex;justify-content:space-between;align-items:center;font-weight:600}' +
+  '.w{padding:calc(10px + var(--tg-content-safe-area-inset-top,0px)) calc(14px + var(--tg-content-safe-area-inset-right,0px)) calc(12px + var(--tg-content-safe-area-inset-bottom,0px)) calc(14px + var(--tg-content-safe-area-inset-left,0px));max-height:600px;overflow-y:auto}.h{display:flex;justify-content:space-between;align-items:center;font-weight:600}' +
   '.c{background:var(--tg-theme-secondary-bg-color,#f2f2f2);border-radius:14px;padding:10px 12px;margin-top:8px}' +
   '.n{font-weight:600}.m{color:var(--tg-theme-hint-color,#888);font-size:13px}' +
   '.r{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px}' +
@@ -25,6 +25,7 @@ const CSS =
   '.bar{height:6px;border-radius:3px;background:var(--tg-theme-bg-color,#fff);overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--tg-theme-button-color,#3390ec)}' +
   '.y{background:var(--tg-theme-button-color,#3390ec);color:var(--tg-theme-button-text-color,#fff);border-radius:14px;padding:12px;font-weight:600;text-align:center;margin-top:8px}' +
   '.gr{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}' +
+  '.g2{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}.g2 .c{margin:0;padding:10px;display:flex;align-items:center;min-height:44px}' +
   '.p{white-space:pre-wrap;margin-top:6px}.q{max-height:190px;overflow-y:auto}.k{background:none;color:var(--tg-theme-link-color,var(--tg-theme-button-color,#3390ec));box-shadow:inset 0 0 0 1px currentColor}.b.on{background:var(--tg-theme-button-color,#3390ec);color:var(--tg-theme-button-text-color,#fff)}';
 
 /** Ikkala vidjet uchun umumiy JS: holatni o'qish, xavfsiz chiqarish, so'rov yuborish. */
@@ -87,7 +88,7 @@ h+='<div class="m" style="margin-top:4px">'+T[cu.k]+'</div>';var a=cu.a;
 if(cu.k=='t'){h+='<div class="r" style="justify-content:start">';[0,1].forEach(function(i){h+='<button class="b k'+(cu.dt==dk(i)?' on':'')+'" data-dt="'+dk(i)+'">'+(i?T.tm:T.td)+'</button>'});h+='</div>';
 if(a){h+=a.length?'<div class="gr">'+a.map(function(t){return'<button class="b k'+(sl==t?' on':'')+'" data-s="'+E(t)+'">'+E(t)+'</button>'}).join('')+'</div>':'<div class="e m">'+T.ns+'</div>'}
 if(sl)h+='<div class="c"><b>'+E(cu.dn[1])+'</b><div class="m">'+E(cu.dn[2])+' · '+E(cu.dn[3])+'</div><div>🕐 '+E(cu.dt.slice(8)+'.'+cu.dt.slice(5,7))+' '+E(sl)+'</div>'+PY()+'</div>';return h}
-(a||[]).forEach(function(x,i){h+='<button class="c x" data-p="'+i+'"><span class="n">'+E(x[1])+'</span>'+(x[2]?'<div class="m">'+E(x[2])+(x[3]?' · '+E(x[3]):'')+'</div>':'')+'</button>'});
+var g=cu.k!='d';if(g)h+='<div class="g2">';(a||[]).forEach(function(x,i){h+='<button class="c x" data-p="'+i+'"><span class="n">'+E(x[1])+'</span>'+(x[2]?'<div class="m">'+E(x[2])+(x[3]?' · '+E(x[3]):'')+'</div>':'')+'</button>'});if(g)h+='</div>';
 if(cu.n)h+='<button class="b k" style="width:100%;margin-top:8px" data-mo="1">'+T.mo+'</button>';return h}
 function R(){var d=D();T=L[d.l]||L.U;document.getElementById('w').innerHTML=BK()+(msg?'<div class="m e">'+E(msg)+'</div>':'')}
 document.addEventListener('click',function(v){var b=v.target.closest('button');if(!b||bk)return;var g=function(k){return b.getAttribute('data-'+k)};
