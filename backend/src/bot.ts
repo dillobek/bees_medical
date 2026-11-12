@@ -1,6 +1,7 @@
 import { Context, Markup, Telegraf } from 'telegraf';
 import { ApiError, BeesApi, Language } from './api';
 import { dayNames, name, statusLabels, t } from './i18n';
+import { APPOINTMENTS_WIDGET, DIAGNOSES_WIDGET, appointmentsData, diagnosesData, diagnosisDetail } from './widgets';
 
 /** Suhbat holati (har bir chat uchun, xotirada). */
 interface Session {
@@ -17,8 +18,11 @@ interface Session {
 
 type Keyboard = ReturnType<typeof Markup.inlineKeyboard>;
 
-export function createBot(token: string, api: BeesApi, webAppUrl: string, log = console) {
+export function createBot(token: string, api: BeesApi, webAppUrl: string, log = console, widgetsEnabled = true) {
   const bot = new Telegraf(token);
+  /** Bot API 10.4 metodlari — telegraf typinglarida hali yo'q, shuning uchun to'g'ridan-to'g'ri chaqiramiz. */
+  const raw = (method: string, payload: Record<string, unknown>) => (bot.telegram as any).callApi(method, payload);
+  let widgetsAvailable = widgetsEnabled;
   const sessions = new Map<number, Session>();
 
   const session = (chatId: number) => {
@@ -46,6 +50,42 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
 
   const backKb = (lang: Language | undefined, action: string, label = 'back') =>
     Markup.inlineKeyboard([[Markup.button.callback(t(lang, label), action)]]);
+
+  const helpers = (lang: Language | undefined) => ({
+    name: (item: { nameUz: string; nameRu: string } | null) => name(lang, item),
+    money: (v: number | null | undefined) => money(lang, v),
+  });
+
+  /**
+   * Vidjet yuboradi. Server vidjetni qabul qilmasa (eski API, limit va h.k.)
+   * false qaytaradi — chaqiruvchi oddiy matnli ko'rinishni ko'rsatadi.
+   */
+  async function sendWidget(ctx: Context, html: string, chatData: string, kb: Keyboard) {
+    if (!widgetsAvailable) return false;
+    try {
+      await raw('sendWidget', {
+        chat_id: chatOf(ctx),
+        html,
+        chat_data: chatData,
+        allow_queries: true,
+        reply_markup: kb.reply_markup,
+      });
+      // Menyu xabarini o'chiramiz, chat tartibli tursin
+      if (ctx.callbackQuery) await ctx.deleteMessage().catch(() => undefined);
+      return true;
+    } catch (err: any) {
+      const description = String(err?.response?.description || err?.message || err);
+      log.warn('sendWidget ishlamadi, matnli ko‘rinish yuborilmoqda:', description);
+      if (/method not found|not found|unknown method/i.test(description)) widgetsAvailable = false;
+      return false;
+    }
+  }
+
+  const widgetKb = (lang: Language | undefined, textAction: string) =>
+    Markup.inlineKeyboard([
+      [Markup.button.callback(lang === 'RU' ? '📝 Текстом' : '📝 Matn ko‘rinishida', textAction)],
+      [Markup.button.callback(t(lang, 'main_menu'), 'menu')],
+    ]);
 
   const langKb = Markup.inlineKeyboard([
     [Markup.button.callback("🇺🇿 O'zbek tili", 'lang_uz')],
@@ -207,10 +247,14 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
 
   /* ══════════════════ Navbatlarim / Tashxislarim ══════════════════ */
 
-  async function showMyAppointments(ctx: Context) {
+  async function showMyAppointments(ctx: Context, asText = false) {
     const s = session(chatOf(ctx));
     if (!(await ensureRegistered(ctx, s))) return;
     const appointments = await api.appointments(chatOf(ctx));
+    if (!asText && appointments.length) {
+      const data = appointmentsData(s.lang || 'UZ', appointments, helpers(s.lang));
+      if (await sendWidget(ctx, APPOINTMENTS_WIDGET, data, widgetKb(s.lang, 'my_appointments_text'))) return;
+    }
     if (!appointments.length) return show(ctx, t(s.lang, 'no_appointments'), backKb(s.lang, 'menu', 'main_menu'));
 
     let text = s.lang === 'RU' ? '📅 *Мои записи:*\n\n' : '📅 *Navbatlarim:*\n\n';
@@ -241,16 +285,20 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
     try {
       await api.cancelAppointment(chatOf(ctx), appointmentId);
       await ctx.answerCbQuery(t(s.lang, 'cancelled'));
-      await showMyAppointments(ctx);
+      await showMyAppointments(ctx, true);
     } catch {
       await ctx.answerCbQuery(t(s.lang, 'error'));
     }
   }
 
-  async function showMyDiagnoses(ctx: Context) {
+  async function showMyDiagnoses(ctx: Context, asText = false) {
     const s = session(chatOf(ctx));
     if (!(await ensureRegistered(ctx, s))) return;
     const diagnoses = await api.diagnoses(chatOf(ctx));
+    if (!asText && diagnoses.length) {
+      const data = diagnosesData(s.lang || 'UZ', diagnoses);
+      if (await sendWidget(ctx, DIAGNOSES_WIDGET, data, widgetKb(s.lang, 'my_diagnoses_text'))) return;
+    }
     if (!diagnoses.length) return show(ctx, t(s.lang, 'no_diagnoses'), backKb(s.lang, 'menu', 'main_menu'));
 
     let text = s.lang === 'RU' ? '📄 *Мои диагнозы:*\n\n' : '📄 *Tashxislarim:*\n\n';
@@ -264,6 +312,70 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
     }
     await show(ctx, text, backKb(s.lang, 'menu', 'main_menu'), true);
   }
+
+  /* ══════════════════ Vidjet so'rovlari (Bot API 10.4) ══════════════════ */
+
+  /** Foydalanuvchi tilini aniqlaydi (sessiya bo'lmasa — API dan). */
+  async function langOf(telegramId: number): Promise<Language> {
+    const cached = sessions.get(telegramId)?.lang;
+    if (cached) return cached;
+    const user = await api.findUser(telegramId).catch(() => null);
+    return user?.language || 'UZ';
+  }
+
+  async function handleWidgetQuery(query: any) {
+    const answer = (data?: string) =>
+      raw('answerWidgetQuery', { widget_query_id: query.id, ...(data !== undefined ? { data } : {}) }).catch((err: unknown) =>
+        log.warn('answerWidgetQuery xatosi', err),
+      );
+    const telegramId: number | undefined = query.from?.id;
+    const chatId: number | undefined = query.chat?.id;
+    const messageId: number | undefined = query.message_id;
+    const data = String(query.data || '');
+    if (!telegramId) return answer();
+    const lang = await langOf(telegramId);
+    const ru = lang === 'RU';
+    // Faqat o'z shaxsiy chatidagi vidjet: boshqa odamning navbatini boshqarib bo'lmaydi
+    if (!chatId || chatId !== telegramId) return answer(ru ? 'Доступно только в личном чате с ботом' : 'Faqat bot bilan shaxsiy chatda ishlaydi');
+
+    const refreshAppointments = async () => {
+      const list = await api.appointments(telegramId);
+      const chat_data = appointmentsData(lang, list, helpers(lang));
+      await raw('editMessageWidgetData', { chat_id: chatId, message_id: messageId, chat_data }).catch((err: any) => {
+        // Holat o'zgarmagan bo'lsa Telegram xato qaytaradi — bu normal
+        if (!/not modified/i.test(String(err?.response?.description || ''))) log.warn('editMessageWidgetData xatosi', err);
+      });
+    };
+
+    try {
+      if (data === 'r') {
+        await refreshAppointments();
+        return answer(ru ? 'Обновлено' : 'Yangilandi');
+      }
+      if (data.startsWith('c:')) {
+        await api.cancelAppointment(telegramId, data.slice(2));
+        await refreshAppointments();
+        return answer(t(lang, 'cancelled').replace(/^❌\s*/, ''));
+      }
+      if (data.startsWith('d:')) {
+        const diagnosis = (await api.diagnoses(telegramId)).find((d) => d.id === data.slice(2));
+        if (!diagnosis) return answer(JSON.stringify({ x: ru ? 'Диагноз не найден' : 'Tashxis topilmadi', p: '' }));
+        return answer(diagnosisDetail(diagnosis));
+      }
+      return answer();
+    } catch (err) {
+      log.error('Widget query xatosi', err);
+      const message = err instanceof ApiError && err.status < 500 ? err.message : t(lang, 'error');
+      return answer(message.slice(0, 300));
+    }
+  }
+
+  bot.use(async (ctx, next) => {
+    const update = ctx.update as any;
+    const query = update.widget_query || update.shared_widget_query;
+    if (!query) return next();
+    await handleWidgetQuery(query);
+  });
 
   /* ══════════════════ Handlerlar ══════════════════ */
 
@@ -365,6 +477,17 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
   bot.action('my_diagnoses', async (ctx) => {
     await ctx.answerCbQuery();
     await showMyDiagnoses(ctx);
+  });
+
+  // Vidjet ochilmaydigan (eski) Telegram ilovalari uchun matnli ko'rinish
+  bot.action('my_appointments_text', async (ctx) => {
+    await ctx.answerCbQuery();
+    await showMyAppointments(ctx, true);
+  });
+
+  bot.action('my_diagnoses_text', async (ctx) => {
+    await ctx.answerCbQuery();
+    await showMyDiagnoses(ctx, true);
   });
 
   bot.action(/^region_(.+)$/, async (ctx) => {

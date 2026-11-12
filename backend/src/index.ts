@@ -23,7 +23,9 @@ async function main() {
   const webAppUrl = process.env.WEB_APP_URL || 'https://web.bees.uz/user';
 
   const api = new BeesApi(apiUrl, apiKey);
-  const bot = createBot(token, api, webAppUrl);
+  // Bot API 10.4 vidjetlari: WIDGETS=off qilib o'chirish mumkin
+  const widgets = (process.env.WIDGETS || 'on').toLowerCase() !== 'off';
+  const bot = createBot(token, api, webAppUrl, console, widgets);
 
   const stop = (signal: string) => {
     console.log(`${signal} — bot to'xtatilmoqda`);
@@ -33,7 +35,10 @@ async function main() {
   process.once('SIGTERM', () => stop('SIGTERM'));
 
   console.log(`🤖 Bee's Medical bot ishga tushmoqda (API: ${apiUrl})`);
-  await bot.launch();
+  // widget_query yangilanishlari faqat aniq so'ralganda keladi
+  await bot.launch({
+    allowedUpdates: ['message', 'callback_query', 'widget_query', 'shared_widget_query'] as any,
+  });
 }
 
 main().catch((err) => {
