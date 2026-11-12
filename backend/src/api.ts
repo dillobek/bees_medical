@@ -55,6 +55,28 @@ export interface Diagnosis {
   appointment: { finalPrice: number | null } | null;
 }
 
+export interface LiveQueue {
+  id: string;
+  status: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  checkedIn: boolean;
+  today: boolean;
+  minutesToStart: number | null;
+  doctor: Doctor;
+  queue: {
+    ahead: number;
+    position: number;
+    total: number;
+    done: number;
+    currentTime: string | null;
+    isYourTurn: boolean;
+    delayMinutes: number;
+    waitMinutes: number;
+  } | null;
+}
+
 export class ApiError extends Error {
   constructor(readonly status: number, message: string) {
     super(message);
@@ -141,6 +163,10 @@ export class BeesApi {
 
   appointments(telegramId: number) {
     return this.request<Appointment[]>('GET', `/users/${this.id(telegramId)}/appointments`);
+  }
+
+  liveQueue(telegramId: number, appointmentId: string) {
+    return this.request<LiveQueue>('GET', `/users/${this.id(telegramId)}/appointments/${this.id(appointmentId)}/live`);
   }
 
   cancelAppointment(telegramId: number, appointmentId: string) {

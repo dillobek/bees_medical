@@ -63,6 +63,12 @@ export class InternalBotController {
     return this.service.userAppointments(telegramId);
   }
 
+  @Get('users/:telegramId/appointments/:appointmentId/live')
+  @ApiOperation({ summary: 'Jonli navbat: oldinda nechta bemor bor, taxminiy kutish' })
+  live(@Param('telegramId') telegramId: string, @Param('appointmentId') appointmentId: string) {
+    return this.service.liveQueue(telegramId, appointmentId);
+  }
+
   @Post('users/:telegramId/appointments/:appointmentId/cancel')
   @ApiOperation({ summary: 'Foydalanuvchi o‘z navbatini bekor qiladi' })
   cancel(@Param('telegramId') telegramId: string, @Param('appointmentId') appointmentId: string) {

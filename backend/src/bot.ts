@@ -1,7 +1,7 @@
 import { Context, Markup, Telegraf } from 'telegraf';
-import { ApiError, BeesApi, Language } from './api';
+import { ApiError, BeesApi, Language, LiveQueue } from './api';
 import { dayNames, name, statusLabels, t } from './i18n';
-import { APPOINTMENTS_WIDGET, DIAGNOSES_WIDGET, appointmentsData, diagnosesData, diagnosisDetail } from './widgets';
+import { APPOINTMENTS_WIDGET, BOOKING_WIDGET, DIAGNOSES_WIDGET, trackerData, pageOf, appointmentsData, diagnosesData, diagnosisDetail } from './widgets';
 
 /** Suhbat holati (har bir chat uchun, xotirada). */
 interface Session {
@@ -60,18 +60,18 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
    * Vidjet yuboradi. Server vidjetni qabul qilmasa (eski API, limit va h.k.)
    * false qaytaradi — chaqiruvchi oddiy matnli ko'rinishni ko'rsatadi.
    */
-  async function sendWidget(ctx: Context, html: string, chatData: string, kb: Keyboard) {
+  async function sendWidget(ctx: Context | number, html: string, chatData: string, kb: Keyboard) {
     if (!widgetsAvailable) return false;
     try {
       await raw('sendWidget', {
-        chat_id: chatOf(ctx),
+        chat_id: typeof ctx === 'number' ? ctx : chatOf(ctx),
         html,
         chat_data: chatData,
         allow_queries: true,
         reply_markup: kb.reply_markup,
       });
       // Menyu xabarini o'chiramiz, chat tartibli tursin
-      if (ctx.callbackQuery) await ctx.deleteMessage().catch(() => undefined);
+      if (typeof ctx !== 'number' && ctx.callbackQuery) await ctx.deleteMessage().catch(() => undefined);
       return true;
     } catch (err: any) {
       const description = String(err?.response?.description || err?.message || err);
@@ -141,6 +141,28 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
   }
 
   /* ══════════════════ Navbat olish ══════════════════ */
+
+  /** Navbat olish vidjeti; ishlamasa — eski tugmali usul. */
+  async function startBooking(ctx: Context) {
+    const s = session(chatOf(ctx));
+    if (!(await ensureRegistered(ctx, s))) return;
+    const data = JSON.stringify({ l: s.lang === 'RU' ? 'R' : 'U', m: 'B' });
+    const kb = Markup.inlineKeyboard([
+      [Markup.button.callback(s.lang === 'RU' ? '📝 Обычным способом' : '📝 Oddiy usulda', 'book_text')],
+      [Markup.button.callback(t(s.lang, 'main_menu'), 'menu')],
+    ]);
+    if (await sendWidget(ctx, BOOKING_WIDGET, data, kb)) return;
+    await showRegions(ctx);
+  }
+
+  /** Olingan navbat uchun jonli kuzatuv kartasini yuboradi. */
+  async function sendTracker(chatId: number, lang: Language | undefined, appointmentId: string) {
+    const live = await api.liveQueue(chatId, appointmentId);
+    return sendWidget(chatId, BOOKING_WIDGET, trackerData(lang || 'UZ', live, helpers(lang)), Markup.inlineKeyboard([
+      [Markup.button.callback(t(lang, 'my_appointments'), 'my_appointments')],
+      [Markup.button.callback(t(lang, 'main_menu'), 'menu')],
+    ]));
+  }
 
   async function showRegions(ctx: Context) {
     const s = session(chatOf(ctx));
@@ -234,8 +256,9 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
     if (!(await ensureRegistered(ctx, s))) return;
     const [startTime, endTime] = s.slot.split('-');
     try {
-      await api.createAppointment({ telegramId: chatOf(ctx), doctorId: s.doctorId, date: s.date, startTime, endTime });
+      const created = await api.createAppointment({ telegramId: chatOf(ctx), doctorId: s.doctorId, date: s.date, startTime, endTime });
       await show(ctx, t(s.lang, 'booked'), backKb(s.lang, 'menu', 'main_menu'));
+      await sendTracker(chatOf(ctx), s.lang, created.id).catch((err) => log.warn('Kuzatuv kartasi yuborilmadi', err));
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         return show(ctx, t(s.lang, 'slot_taken'), backKb(s.lang, 'back_dates'));
@@ -323,6 +346,18 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
     return user?.language || 'UZ';
   }
 
+  /** Jonli navbat javobi (vidjet ichida ko'rsatiladi). */
+  const liveAnswer = (live: LiveQueue) => {
+    const now = new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(11, 16);
+    const q = live.queue;
+    return JSON.stringify({
+      s: ({ PENDING: 'P', ACCEPTED: 'A', COMPLETED: 'C', CANCELLED: 'X', NO_SHOW: 'N' } as Record<string, string>)[live.status] || live.status,
+      ci: live.checkedIn ? 1 : 0,
+      q: q ? { a: q.ahead, t: q.total, d: q.done, c: q.currentTime, y: q.isYourTurn ? 1 : 0, l: q.delayMinutes, w: q.waitMinutes } : null,
+      u: now,
+    });
+  };
+
   async function handleWidgetQuery(query: any) {
     const answer = (data?: string) =>
       raw('answerWidgetQuery', { widget_query_id: query.id, ...(data !== undefined ? { data } : {}) }).catch((err: unknown) =>
@@ -357,6 +392,46 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
         await refreshAppointments();
         return answer(t(lang, 'cancelled').replace(/^❌\s*/, ''));
       }
+      // ── Navbat olish vidjeti ──
+      const parts = data.split(':');
+      const off = (v: string | undefined) => Math.max(0, Math.min(500, Number(v) || 0));
+      if (parts[0] === 'R') {
+        const list = await api.regions();
+        return answer(pageOf(list.map((r) => [r.id, name(lang, r)]), off(parts[1])));
+      }
+      if (parts[0] === 'C') {
+        const list = await api.clinics(parts[1]);
+        return answer(pageOf(list.map((c) => [c.id, name(lang, c)]), off(parts[2])));
+      }
+      if (parts[0] === 'D') {
+        const list = await api.doctors(parts[1]);
+        return answer(
+          pageOf(list.map((d) => [d.id, `${d.firstName} ${d.lastName}`, name(lang, d.specialty), money(lang, d.price)]), off(parts[2])),
+        );
+      }
+      if (parts[0] === 'T') {
+        const slots = await api.slots(parts[1], parts[2]);
+        return answer(JSON.stringify({ a: slots.map((sl) => sl.start).slice(0, 100) }));
+      }
+      if (parts[0] === 'B') {
+        // B:<doctorId>:<YYYY-MM-DD>:<HH>:<MM>
+        const [, doctorId, date, hh, mm] = parts;
+        const start = `${hh}:${mm}`;
+        const slot = (await api.slots(doctorId, date)).find((sl) => sl.start === start);
+        if (!slot) return answer(JSON.stringify({ e: t(lang, 'slot_taken').replace(/^⚠️\s*/, '') }));
+        const created = await api.createAppointment({ telegramId, doctorId, date, startTime: slot.start, endTime: slot.end });
+        const live = await api.liveQueue(telegramId, created.id);
+        await raw('editMessageWidgetData', { chat_id: chatId, message_id: messageId, chat_data: trackerData(lang, live, helpers(lang)) });
+        return answer(JSON.stringify({ ok: 1 }));
+      }
+      if (parts[0] === 'L') {
+        const live = await api.liveQueue(telegramId, parts[1]);
+        return answer(liveAnswer(live));
+      }
+      if (parts[0] === 'W') {
+        await sendTracker(chatId, lang, parts[1]);
+        return answer(ru ? 'Карточка отслеживания отправлена ниже' : 'Kuzatuv kartasi pastda yuborildi');
+      }
       if (data.startsWith('d:')) {
         const diagnosis = (await api.diagnoses(telegramId)).find((d) => d.id === data.slice(2));
         if (!diagnosis) return answer(JSON.stringify({ x: ru ? 'Диагноз не найден' : 'Tashxis topilmadi', p: '' }));
@@ -365,7 +440,11 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
       return answer();
     } catch (err) {
       log.error('Widget query xatosi', err);
-      const message = err instanceof ApiError && err.status < 500 ? err.message : t(lang, 'error');
+      let message = err instanceof ApiError && err.status < 500 ? err.message : t(lang, 'error');
+      if (err instanceof ApiError && err.status === 404 && /ro.yxatdan/i.test(err.message)) message = t(lang, 'need_start');
+      if (err instanceof ApiError && err.status === 409) message = t(lang, 'slot_taken');
+      // Navbat olish so'rovlari JSON kutadi
+      if (/^[RCDTBL]:/.test(data)) return answer(JSON.stringify({ e: message.slice(0, 300) }));
       return answer(message.slice(0, 300));
     }
   }
@@ -465,6 +544,11 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
   });
 
   bot.action('book', async (ctx) => {
+    await ctx.answerCbQuery();
+    await startBooking(ctx);
+  });
+
+  bot.action('book_text', async (ctx) => {
     await ctx.answerCbQuery();
     await showRegions(ctx);
   });

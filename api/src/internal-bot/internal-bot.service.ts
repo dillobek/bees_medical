@@ -4,6 +4,7 @@ import { PrismaService } from '../common/prisma.service';
 import { RedisService } from '../common/redis.service';
 import { DoctorsService } from '../doctors/doctors.service';
 import { AppointmentsService } from '../appointments/appointments.service';
+import { tashkentNow, toMinutes } from '../billing/billing.service';
 import { BotCreateAppointmentDto, BotCrmLinkDto, BotRegisterUserDto, isDate, isTelegramId } from './internal-bot.dto';
 
 const doctorPublic = {
@@ -148,6 +149,64 @@ export class InternalBotService {
       orderBy: { date: 'desc' },
       take: 10,
     });
+  }
+
+  /**
+   * Jonli navbat: bemorning bugungi navbati shifokor navbatida nechanchi ekanini,
+   * oldinda nechta odam borligini va taxminiy kutish vaqtini qaytaradi.
+   * Boshqa bemorlarning ismi yoki telefoni qaytarilmaydi — faqat sonlar.
+   */
+  async liveQueue(telegramId: string, appointmentId: string) {
+    const user = await this.requireUser(telegramId);
+    const mine = await this.prisma.appointment.findFirst({
+      where: { id: appointmentId, userId: user.id },
+      select: {
+        id: true, doctorId: true, date: true, startTime: true, endTime: true, status: true, checkedInAt: true,
+        doctor: { select: doctorPublic },
+      },
+    });
+    if (!mine) throw new NotFoundException('Navbat topilmadi');
+    const now = tashkentNow();
+    const day = mine.date.toISOString().slice(0, 10);
+    const base = {
+      id: mine.id,
+      status: mine.status,
+      date: day,
+      startTime: mine.startTime,
+      endTime: mine.endTime,
+      checkedIn: !!mine.checkedInAt,
+      doctor: mine.doctor,
+      today: day === now.key,
+      minutesToStart: day === now.key ? toMinutes(mine.startTime) - now.minutes : null,
+    };
+    if (day !== now.key || !['PENDING', 'ACCEPTED'].includes(mine.status)) return { ...base, queue: null };
+
+    const list = await this.prisma.appointment.findMany({
+      where: { doctorId: mine.doctorId, date: mine.date, status: { in: ['PENDING', 'ACCEPTED', 'COMPLETED', 'NO_SHOW'] } },
+      select: { id: true, startTime: true, endTime: true, status: true },
+      orderBy: { startTime: 'asc' },
+    });
+    const open = list.filter((a) => a.status === 'PENDING' || a.status === 'ACCEPTED');
+    const ahead = open.filter((a) => a.startTime < mine.startTime).length;
+    const current = open[0] || null;
+    const slot = Math.max(5, toMinutes(mine.endTime) - toMinutes(mine.startTime));
+    // Shifokor kechikishi: hali qabul qilinmagan eng birinchi bemorning vaqti o'tib ketgan bo'lsa
+    const delay = current ? Math.max(0, now.minutes - toMinutes(current.startTime)) : 0;
+    const byTime = Math.max(0, toMinutes(mine.startTime) - now.minutes);
+    const wait = ahead === 0 ? 0 : Math.max(byTime, ahead * slot);
+    return {
+      ...base,
+      queue: {
+        ahead,
+        position: ahead + 1,
+        total: list.length,
+        done: list.length - open.length,
+        currentTime: current?.startTime || null,
+        isYourTurn: current?.id === mine.id,
+        delayMinutes: delay,
+        waitMinutes: wait,
+      },
+    };
   }
 
   async cancelAppointment(telegramId: string, appointmentId: string) {
