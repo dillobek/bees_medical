@@ -6,7 +6,8 @@
 // ─────────────────────────────────────────────────────────────────────────
 
 import { useEffect, useState } from 'react';
-import { ArrowLeftRight, Bell, ChevronRight, FileText, FlaskConical, Globe2, Headphones, LogOut, MessageCircle, Moon, Plus, ShieldCheck } from 'lucide-react';
+import { ArrowLeftRight, Bell, Check, ChevronRight, FileText, FlaskConical, Globe2, Headphones, LogOut, MessageCircle, Moon, Plus, ShieldCheck, Smartphone } from 'lucide-react';
+import { useHomeScreen } from './AddToHomeScreen';
 import toast from 'react-hot-toast';
 import { getMyBeCoinWallet, getUserChildrenMedical } from '../../../lib/api';
 
@@ -139,6 +140,7 @@ export default function ProfilePage({ user, lang, beesPlusActive, onLogout, onNa
         <Row icon={Moon} label={tr(lang, "Ko'rinish", 'Тема')}>
           <Seg options={[['light', tr(lang, "Yorug'", 'Светлая')], ['dark', tr(lang, 'Tungi', 'Тёмная')]]} value={theme} onChange={(v) => onThemeChange(v as 'light' | 'dark')} />
         </Row>
+        <HomeScreenRow lang={lang} />
         <Row icon={Bell} label={tr(lang, 'Bildirishnomalar', 'Уведомления')}>
           <button type="button" role="switch" aria-checked={push} aria-label={tr(lang, 'Bildirishnomalar', 'Уведомления')} onClick={() => setPush((v) => !v)} className={`relative h-7 w-12 shrink-0 rounded-[14px] transition-colors ${push ? 'bg-[#1e1e1e] dark:bg-primary-400' : 'bg-[#cfcfc8] dark:bg-slate-700'}`}>
             <span className={`absolute left-0 top-[3px] h-[22px] w-[22px] rounded-[11px] transition-transform ${push ? 'translate-x-[23px] bg-primary-400 dark:bg-[#1e1e1e]' : 'translate-x-[3px] bg-white'}`} />
@@ -151,6 +153,20 @@ export default function ProfilePage({ user, lang, beesPlusActive, onLogout, onNa
       </button>
     </main>
   );
+}
+
+/** Profil sozlamalarida: telefon ekraniga qo'shish (qo'shilgan bo'lsa — belgi). */
+function HomeScreenRow({ lang }: { lang: Lang }) {
+  const { status, canAdd, add } = useHomeScreen();
+  if (status === 'added') {
+    return (
+      <Row icon={Smartphone} label={tr(lang, 'Telefon ekranida', 'На экране телефона')}>
+        <span className="inline-flex items-center gap-1 text-[13px] font-medium text-[#2e7d32] dark:text-emerald-400"><Check className="h-4 w-4" />{tr(lang, "Qo'shilgan", 'Добавлено')}</span>
+      </Row>
+    );
+  }
+  if (!canAdd) return null;
+  return <Row icon={Smartphone} label={tr(lang, "Telefon ekraniga qo'shish", 'Добавить на экран телефона')} onClick={add} />;
 }
 
 function Group({ children }: { children: React.ReactNode }) {

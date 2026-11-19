@@ -15,6 +15,7 @@ import {
 import { getPublicDoctors, getUserAppointments } from '../../../lib/api';
 import { formatDayMonth } from '../../../lib/uzDate';
 import DoctorAvatar from '../../../components/DoctorAvatar';
+import AddToHomeScreenCard from './AddToHomeScreen';
 
 type Lang = 'UZ' | 'RU';
 
@@ -163,6 +164,9 @@ export default function ConceptHome({
           <span className="grid h-12 w-12 shrink-0 place-items-center rounded-[16px_16px_16px_4px] bg-primary-400 text-[#1e1e1e]"><ArrowRight className="h-5 w-5" /></span>
         </button>
       )}
+
+      {/* Telefon ekraniga qo'shish (faqat qo'llab-quvvatlansa va hali qo'shilmagan bo'lsa) */}
+      <AddToHomeScreenCard lang={lang} className="mt-6" />
 
       {/* Tezkor xizmatlar */}
       <section className="mt-6 grid grid-cols-4 gap-x-2 gap-y-4">
