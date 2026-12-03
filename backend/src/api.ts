@@ -159,7 +159,7 @@ export class BeesApi {
   }
 
   // Navbatlar
-  createAppointment(data: { telegramId: number; doctorId: string; date: string; startTime: string; endTime: string; paymentMethod?: PaymentMethod }) {
+  createAppointment(data: { telegramId: number; doctorId: string; date: string; startTime: string; endTime: string; paymentMethod?: PaymentMethod; patientName: string }) {
     return this.request<{ id: string; status: AppointmentStatus; paymentStatus: string; paymentUrl: string | null }>('POST', '/appointments', {
       ...data,
       telegramId: String(data.telegramId),

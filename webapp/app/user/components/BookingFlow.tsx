@@ -81,7 +81,8 @@ export default function BookingFlow({ user, lang, onBack, onDone, initialSelecti
   const [who, setWho] = useState<Who>('SELF');
   const [kids, setKids] = useState<any[]>([]);
   const [childId, setChildId] = useState('');
-  const [otherName, setOtherName] = useState('');
+  const [patientFirstName, setPatientFirstName] = useState('');
+  const [patientLastName, setPatientLastName] = useState('');
   const [policy, setPolicy] = useState<{ canPayAtClinic: boolean; remainingPayAtClinic: number; noShowLimit: number; clickEnabled?: boolean }>({ canPayAtClinic: true, remainingPayAtClinic: 2, noShowLimit: 2 });
   const [balance, setBalance] = useState<number | null>(null);
   const [pay, setPay] = useState<Pay>('PAY_AT_CLINIC');
@@ -162,16 +163,24 @@ export default function BookingFlow({ user, lang, onBack, onDone, initialSelecti
   const submit = async () => {
     if (!doctor || !slot) return;
     if (who === 'CHILD' && !childId) { toast.error(tr(lang, 'Farzandni tanlang', 'Выберите ребёнка'), { id: 'bk' }); return; }
-    if (who === 'OTHER' && otherName.trim().length < 3) { toast.error(tr(lang, 'Bemorning ism-familiyasini kiriting', 'Введите Ф.И.О. пациента'), { id: 'bk' }); return; }
+    const firstName = patientFirstName.trim().replace(/\s+/g, ' ');
+    const lastName = patientLastName.trim().replace(/\s+/g, ' ');
+    if (firstName.length < 2 || lastName.length < 2) { toast.error(tr(lang, 'Bemorning ismi va familiyasini kiriting', 'Введите имя и фамилию пациента'), { id: 'bk' }); return; }
+    if (who === 'CHILD') {
+      const child = kids.find((item) => item.id === childId);
+      if (child && `${firstName} ${lastName}`.toLocaleLowerCase() !== `${child.firstName || ''} ${child.lastName || ''}`.trim().replace(/\s+/g, ' ').toLocaleLowerCase()) {
+        toast.error(tr(lang, 'Farzand profilidagi ism-familiyani kiriting', 'Введите имя и фамилию из профиля ребёнка'), { id: 'bk' }); return;
+      }
+    }
     if (becoinShort) { toast.error(tr(lang, 'BeCoin balansi yetarli emas', 'Недостаточно BeCoin'), { id: 'bk' }); return; }
     setSubmitting(true);
     try {
-      const patientName = who === 'SELF' ? `${user?.firstName || ''} ${user?.lastName || ''}`.trim() : who === 'OTHER' ? otherName.trim() : undefined;
+      const patientName = `${firstName} ${lastName}`;
       const { data } = await createAppointment({
         doctorId: doctor.id, date, startTime: slot.startTime, endTime: slot.endTime,
         paymentMethod: pay, patientRelation: who,
         ...(who === 'CHILD' ? { childId } : {}),
-        ...(patientName ? { patientName } : {}),
+        patientName,
       });
       if (pay === 'CLICK') {
         const res = await createAppointmentClickPayment({ appointmentId: data.id, userId: user.id, returnUrl: 'https://web.bees.uz/user' });
@@ -380,9 +389,14 @@ export default function BookingFlow({ user, lang, onBack, onDone, initialSelecti
               {!kids.length && <p className="text-sm text-[#66665f]">{tr(lang, "Profil → Farzandlarim bo'limida farzand qo'shing.", 'Добавьте ребёнка в Профиль → Мои дети.')}</p>}
             </div>
           )}
-          {who === 'OTHER' && (
-            <input value={otherName} onChange={(e) => setOtherName(e.target.value)} placeholder={tr(lang, 'Bemorning ism-familiyasi', 'Ф.И.О. пациента')} className="mt-3 h-12 w-full rounded-[14px_14px_14px_4px] border-[1.5px] border-[#ebeae5] bg-white px-3.5 text-[16px] outline-none focus:border-[#1e1e1e] dark:border-slate-700 dark:bg-slate-900" />
-          )}
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <label className="text-sm font-semibold">{tr(lang, 'Ism', 'Имя')}
+              <input value={patientFirstName} onChange={(e) => setPatientFirstName(e.target.value)} autoComplete="given-name" maxLength={100} placeholder={tr(lang, 'Ism', 'Имя')} className="mt-1 h-12 w-full rounded-[14px_14px_14px_4px] border-[1.5px] border-[#ebeae5] bg-white px-3.5 text-[16px] outline-none focus:border-[#1e1e1e] dark:border-slate-700 dark:bg-slate-900" />
+            </label>
+            <label className="text-sm font-semibold">{tr(lang, 'Familiya', 'Фамилия')}
+              <input value={patientLastName} onChange={(e) => setPatientLastName(e.target.value)} autoComplete="family-name" maxLength={100} placeholder={tr(lang, 'Familiya', 'Фамилия')} className="mt-1 h-12 w-full rounded-[14px_14px_14px_4px] border-[1.5px] border-[#ebeae5] bg-white px-3.5 text-[16px] outline-none focus:border-[#1e1e1e] dark:border-slate-700 dark:bg-slate-900" />
+            </label>
+          </div>
 
           <h2 className="mb-2.5 mt-6 text-lg font-semibold">{tr(lang, "To'lov usuli", 'Способ оплаты')}</h2>
           <div className="space-y-2" role="radiogroup">

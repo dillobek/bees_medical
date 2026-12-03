@@ -136,6 +136,7 @@ export class InternalBotService {
       endTime: dto.endTime,
       userId: user.id,
       paymentMethod: dto.paymentMethod,
+      patientName: dto.patientName.trim().replace(/\s+/g, ' '),
     } as any);
     const paymentUrl =
       appointment.status === 'PAYMENT_PENDING'

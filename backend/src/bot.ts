@@ -5,7 +5,8 @@ import { APPOINTMENTS_WIDGET, BOOKING_WIDGET, DIAGNOSES_WIDGET, TRACKER_WIDGET, 
 
 /** Suhbat holati (har bir chat uchun, xotirada). */
 interface Session {
-  step?: 'phone' | 'menu';
+  step?: 'phone' | 'menu' | 'patient_name';
+  patientName?: string;
   lang?: Language;
   registered?: boolean;
   regionId?: string;
@@ -154,9 +155,8 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
   /* ══════════════════ Navbat olish ══════════════════ */
 
   /** Navbat olish vidjeti; ishlamasa — eski tugmali usul. */
-  async function startBooking(ctx: Context) {
+  async function showBookingOptions(ctx: Context) {
     const s = session(chatOf(ctx));
-    if (!(await ensureRegistered(ctx, s))) return;
     const data = JSON.stringify({ l: s.lang === 'RU' ? 'R' : 'U', m: 'B' });
     const kb = Markup.inlineKeyboard([
       [Markup.button.callback(s.lang === 'RU' ? '📝 Обычным способом' : '📝 Oddiy usulda', 'book_text')],
@@ -164,6 +164,14 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
     ]);
     if (await sendWidget(ctx, BOOKING_WIDGET, data, kb)) return;
     await showRegions(ctx);
+  }
+
+  async function startBooking(ctx: Context) {
+    const s = session(chatOf(ctx));
+    if (!(await ensureRegistered(ctx, s))) return;
+    s.patientName = undefined;
+    s.step = 'patient_name';
+    await ctx.reply(s.lang === 'RU' ? '✍️ Перед записью напишите имя и фамилию пациента одним сообщением.' : '✍️ Navbat olishdan oldin bemorning ismi va familiyasini bitta xabarda yozing.');
   }
 
   /** Olingan navbat uchun jonli kuzatuv kartasini yuboradi. */
@@ -297,9 +305,11 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
     const s = session(chatOf(ctx));
     if (!s.doctorId || !s.date || !s.slot) return;
     if (!(await ensureRegistered(ctx, s))) return;
+    if (!s.patientName) return startBooking(ctx);
     const [startTime, endTime] = s.slot.split('-');
     try {
-      const created = await api.createAppointment({ telegramId: chatOf(ctx), doctorId: s.doctorId, date: s.date, startTime, endTime, paymentMethod });
+      const created = await api.createAppointment({ telegramId: chatOf(ctx), doctorId: s.doctorId, date: s.date, startTime, endTime, paymentMethod, patientName: s.patientName });
+      s.patientName = undefined;
       await show(ctx, t(s.lang, 'booked'), backKb(s.lang, 'menu', 'main_menu'));
       await sendTracker(chatOf(ctx), s.lang, created.id, created.paymentUrl).catch((err) => log.warn('Kuzatuv kartasi yuborilmadi', err));
     } catch (err) {
@@ -479,13 +489,16 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
       }
       if (parts[0] === 'B') {
         // B:<doctorId>:<YYYY-MM-DD>:<HH>:<MM>:<K|B|C>
+        const patientName = session(chatId).patientName;
+        if (!patientName) return answer(ru ? 'Сначала нажмите «Записаться» и напишите имя и фамилию.' : 'Avval «Navbat olish» tugmasini bosib, ism-familiyani yozing.');
         const [, doctorId, date, hh, mm, m] = parts;
         const start = `${hh}:${mm}`;
         const slot = (await api.slots(doctorId, date)).find((sl) => sl.start === start);
         if (!slot) return answer(JSON.stringify({ e: t(lang, 'slot_taken').replace(/^⚠️\s*/, '') }));
         const created = await api.createAppointment({
-          telegramId, doctorId, date, startTime: slot.start, endTime: slot.end, paymentMethod: METHODS[m] || 'PAY_AT_CLINIC',
+          telegramId, doctorId, date, startTime: slot.start, endTime: slot.end, paymentMethod: METHODS[m] || 'PAY_AT_CLINIC', patientName,
         });
+        session(chatId).patientName = undefined;
         const doctor = await api.doctor(doctorId).catch(() => null);
         const done = JSON.stringify({
           l: lang === 'RU' ? 'R' : 'U', m: 'K',
@@ -615,7 +628,22 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
     await ctx.answerCbQuery();
     const s = session(chatOf(ctx));
     s.step = 'menu';
+    s.patientName = undefined;
     await showMainMenu(ctx, s);
+  });
+
+  bot.on('text', async (ctx) => {
+    const s = session(chatOf(ctx));
+    if (s.step !== 'patient_name') return;
+    const patientName = ctx.message.text.trim().replace(/\s+/g, ' ');
+    const parts = patientName.split(' ');
+    if (parts.length < 2 || parts.some((part) => part.length < 2) || patientName.length > 200) {
+      await ctx.reply(s.lang === 'RU' ? 'Имя и фамилия должны содержать не менее двух букв каждое. Напишите их одним сообщением.' : 'Ism va familiya har biri kamida ikki harfdan iborat bo‘lsin. Ikkalasini bitta xabarda yozing.');
+      return;
+    }
+    s.patientName = patientName;
+    s.step = 'menu';
+    await showBookingOptions(ctx);
   });
 
   bot.action('book', async (ctx) => {
@@ -625,6 +653,7 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
 
   bot.action('book_text', async (ctx) => {
     await ctx.answerCbQuery();
+    if (!session(chatOf(ctx)).patientName) return startBooking(ctx);
     await showRegions(ctx);
   });
 

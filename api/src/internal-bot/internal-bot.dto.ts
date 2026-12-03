@@ -67,6 +67,13 @@ export class BotCreateAppointmentDto {
   @IsOptional()
   @IsIn(['PAY_AT_CLINIC', 'BECOIN', 'CLICK'])
   paymentMethod?: 'PAY_AT_CLINIC' | 'BECOIN' | 'CLICK';
+
+  @ApiProperty({ example: 'Ali Valiyev' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  @Matches(/^\S+\s+\S+/, { message: 'Ism va familiyani kiriting' })
+  patientName: string;
 }
 
 export class BotPayDto {
