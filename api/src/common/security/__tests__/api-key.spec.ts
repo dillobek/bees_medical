@@ -61,6 +61,9 @@ describe('api-key helpers', () => {
     expect(isPathAllowedForClient('admin', 'admin/users')).toBe(true);
     expect(isPathAllowedForClient('admin', 'internal/bot/regions')).toBe(false);
     expect(isPathAllowedForClient('frontend', 'consultations/lead-forms/abc')).toBe(true);
+    expect(isPathAllowedForClient('frontend', 'click/prepare')).toBe(true);
+    expect(isPathAllowedForClient('frontend', 'click/complete')).toBe(true);
+    expect(isPathAllowedForClient('frontend', 'click/appointment-payment')).toBe(false);
     expect(isPathAllowedForClient('frontend', 'users/me')).toBe(false);
   });
 
@@ -157,6 +160,6 @@ describe('HTTP: API key enforcement', () => {
   it('bot key cannot reach anything else', async () =>
     expect(await call('/api/admin/users', KEYS.API_KEY_BOT, bearer('FOUNDER'))).toBe(403));
 
-  it('frontend key is limited to lead forms', async () =>
+  it('frontend key cannot reach user endpoints', async () =>
     expect(await call('/api/users/x', KEYS.API_KEY_FRONTEND, bearer('USER'))).toBe(403));
 });
