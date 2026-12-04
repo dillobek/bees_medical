@@ -40,8 +40,8 @@ export class UsersService {
     const telegramId = BigInt(tgUser.id);
     const data = {
       phone: dto.phone,
-      firstName: dto.firstName?.trim() || tgUser.first_name || null,
-      lastName: dto.lastName?.trim() || tgUser.last_name || null,
+      ...(dto.firstName?.trim() ? { firstName: dto.firstName.trim() } : {}),
+      ...(dto.lastName?.trim() ? { lastName: dto.lastName.trim() } : {}),
       language: dto.language,
       regionId: dto.regionId,
       ...(dto.gender ? { gender: dto.gender } : {}),

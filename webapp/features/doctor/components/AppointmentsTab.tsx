@@ -62,7 +62,7 @@ export default function AppointmentsTab({ doctor }: AppointmentsTabProps) {
           const newestItem = newItems[0];
           setLastNewAppointment(newestItem);
           toast.success(
-            `${newestItem.user ? `${newestItem.user.firstName || ''} ${newestItem.user.lastName || ''}`.trim() : newestItem.patientName || 'Yangi bemor'} ${newestItem.startTime} ga navbat oldi`,
+            `${newestItem.patientName?.trim() || (newestItem.user ? `${newestItem.user.firstName || ''} ${newestItem.user.lastName || ''}`.trim() : '') || 'Yangi bemor'} ${newestItem.startTime} ga navbat oldi`,
             { duration: 5000 }
           );
           newItems.forEach((item: any) => knownIds.add(item.id));
@@ -92,7 +92,7 @@ export default function AppointmentsTab({ doctor }: AppointmentsTabProps) {
     const interval = setInterval(() => {
       if (document.visibilityState !== 'visible') return;
       load({ silent: true, notify: true });
-    }, 900000);
+    }, 30000);
 
     return () => clearInterval(interval);
   }, [isTodaySelected, load]);
@@ -201,7 +201,7 @@ export default function AppointmentsTab({ doctor }: AppointmentsTabProps) {
   };
 
   const sourceOf = (item: any) => item.bookingSource || 'ONLINE';
-  const patientName = (a: any) => (a.user ? `${a.user.firstName || ''} ${a.user.lastName || ''}`.trim() : a.patientName) || "Noma'lum bemor";
+  const patientName = (a: any) => a.patientName?.trim() || (a.user ? `${a.user.firstName || ''} ${a.user.lastName || ''}`.trim() : '') || "Noma'lum bemor";
   const visible = list
     .filter((item: any) => queueType === 'ALL' || sourceOf(item) === queueType)
     .slice()
@@ -353,7 +353,7 @@ export default function AppointmentsTab({ doctor }: AppointmentsTabProps) {
               <CheckCircle className="w-5 h-5 text-positive-600" /> Qabulni tugatish
             </h3>
             <p className="text-sm text-gray-500 mb-4">
-              Bemor: <strong>{completeModal.user ? `${completeModal.user.firstName || ''} ${completeModal.user.lastName || ''}` : completeModal.patientName || "Noma'lum"}</strong>
+              Bemor: <strong>{patientName(completeModal)}</strong>
               {' · '}{completeModal.startTime} - {completeModal.endTime}
             </p>
             {completeModal.userId && (completeModal.personalSubscription ? (

@@ -15,7 +15,7 @@ import {
 import { ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { Public } from '../common/security';
 import { InternalBotService } from './internal-bot.service';
-import { BotCreateAppointmentDto, BotCrmLinkDto, BotLanguageDto, BotPayDto, BotRegisterUserDto } from './internal-bot.dto';
+import { BotCreateAppointmentDto, BotCrmLinkDto, BotLanguageDto, BotPayDto, BotRealNameDto, BotRegisterUserDto } from './internal-bot.dto';
 
 /**
  * Faqat bot kaliti (API_KEY_BOT) bilan kelgan so'rovlar o'tadi.
@@ -55,6 +55,12 @@ export class InternalBotController {
   @ApiOperation({ summary: 'Foydalanuvchi tilini o‘zgartirish' })
   setLanguage(@Param('telegramId') telegramId: string, @Body() dto: BotLanguageDto) {
     return this.service.setLanguage(telegramId, dto.language);
+  }
+
+  @Patch('users/:telegramId/real-name')
+  @ApiOperation({ summary: 'Foydalanuvchi kiritgan haqiqiy ism-familiyani saqlash' })
+  setRealName(@Param('telegramId') telegramId: string, @Body() dto: BotRealNameDto) {
+    return this.service.setRealName(telegramId, dto);
   }
 
   @Get('users/:telegramId/appointments')

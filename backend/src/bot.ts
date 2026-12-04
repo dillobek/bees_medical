@@ -5,10 +5,11 @@ import { APPOINTMENTS_WIDGET, BOOKING_WIDGET, DIAGNOSES_WIDGET, TRACKER_WIDGET, 
 
 /** Suhbat holati (har bir chat uchun, xotirada). */
 interface Session {
-  step?: 'phone' | 'menu' | 'patient_name';
+  step?: 'phone' | 'menu' | 'real_name' | 'patient_name';
   patientName?: string;
   lang?: Language;
   registered?: boolean;
+  realNameConfirmed?: boolean;
   regionId?: string;
   clinicId?: string;
   specialtyId?: string;
@@ -106,15 +107,26 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
 
   /** Ro'yxatdan o'tmagan foydalanuvchini /start ga yo'naltiradi. */
   async function ensureRegistered(ctx: Context, s: Session): Promise<boolean> {
-    if (s.registered) return true;
+    if (s.registered && s.realNameConfirmed) return true;
     const user = await api.findUser(chatOf(ctx));
     if (user) {
       s.registered = true;
       s.lang = s.lang || user.language;
-      return true;
+      s.realNameConfirmed = Boolean(user.realNameConfirmedAt);
+      if (s.realNameConfirmed) return true;
+      await askRealName(ctx, s);
+      return false;
     }
     await ctx.reply(t(s.lang, 'need_start'));
     return false;
+  }
+
+  async function askRealName(ctx: Context, s: Session) {
+    s.step = 'real_name';
+    await ctx.reply(s.lang === 'RU'
+      ? '✍️ Чтобы пользоваться ботом, напишите ваши настоящие имя и фамилию одним сообщением. Имя из Telegram не используется.'
+      : '✍️ Botdan foydalanish uchun haqiqiy ism va familiyangizni bitta xabarda yozing. Telegramdagi ism olinmaydi.',
+      { reply_markup: { force_reply: true, input_field_placeholder: s.lang === 'RU' ? 'Имя Фамилия' : 'Ism Familiya' } });
   }
 
   /* ══════════════════ Asosiy menyu ══════════════════ */
@@ -137,10 +149,13 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
     const existing = await api.findUser(chatOf(ctx));
     if (existing) {
       s.registered = true;
-      s.step = 'menu';
+      s.realNameConfirmed = Boolean(existing.realNameConfirmedAt);
       await api.setLanguage(chatOf(ctx), s.lang || 'UZ');
       await ctx.reply(t(s.lang, 'lang_set'), { reply_markup: { remove_keyboard: true } });
-      await showMainMenu(ctx, s, true);
+      if (s.realNameConfirmed) {
+        s.step = 'menu';
+        await showMainMenu(ctx, s, true);
+      } else await askRealName(ctx, s);
       return;
     }
     await ctx.reply(t(s.lang, 'send_phone'), {
@@ -438,6 +453,8 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
     const ru = lang === 'RU';
     // Faqat o'z shaxsiy chatidagi vidjet: boshqa odamning navbatini boshqarib bo'lmaydi
     if (!chatId || chatId !== telegramId) return answer(ru ? 'Доступно только в личном чате с ботом' : 'Faqat bot bilan shaxsiy chatda ishlaydi');
+    const user = await api.findUser(telegramId).catch(() => null);
+    if (!user?.realNameConfirmedAt) return answer(ru ? 'Сначала напишите боту /start и укажите ваши настоящие имя и фамилию' : 'Avval botga /start yozib, haqiqiy ism-familiyangizni kiriting');
 
     const refreshAppointments = async () => {
       const list = await api.appointments(telegramId);
@@ -544,6 +561,15 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
     await handleWidgetQuery(query);
   });
 
+  bot.use(async (ctx, next) => {
+    if (!ctx.callbackQuery || ctx.chat?.type !== 'private') return next();
+    const action = 'data' in ctx.callbackQuery ? ctx.callbackQuery.data : '';
+    if (action === 'lang_uz' || action === 'lang_ru' || action === 'change_lang') return next();
+    const s = session(chatOf(ctx));
+    if (await ensureRegistered(ctx, s)) return next();
+    await ctx.answerCbQuery().catch(() => undefined);
+  });
+
   /* ══════════════════ Handlerlar ══════════════════ */
 
   bot.start(async (ctx) => {
@@ -565,9 +591,12 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
 
     const existing = await api.findUser(chatId);
     if (existing) {
-      const s: Session = { lang: existing.language, registered: true, step: 'menu' };
+      const s: Session = { lang: existing.language, registered: true, realNameConfirmed: Boolean(existing.realNameConfirmedAt) };
       sessions.set(chatId, s);
-      await showMainMenu(ctx, s, true);
+      if (s.realNameConfirmed) {
+        s.step = 'menu';
+        await showMainMenu(ctx, s, true);
+      } else await askRealName(ctx, s);
       return;
     }
 
@@ -614,14 +643,11 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
     await api.registerUser({
       telegramId: chatId,
       phone,
-      firstName: contact.first_name || undefined,
-      lastName: contact.last_name || undefined,
       language: s.lang || 'UZ',
     });
     s.registered = true;
-    s.step = 'menu';
     await ctx.reply(t(s.lang, 'registered'), { reply_markup: { remove_keyboard: true } });
-    await showMainMenu(ctx, s, true);
+    await askRealName(ctx, s);
   });
 
   bot.action('menu', async (ctx) => {
@@ -634,6 +660,25 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
 
   bot.on('text', async (ctx) => {
     const s = session(chatOf(ctx));
+    if (s.step === 'real_name') {
+      const fullName = ctx.message.text.trim().replace(/\s+/g, ' ');
+      const parts = fullName.split(' ');
+      if (parts.length < 2 || parts.some((part) => part.length < 2) || fullName.length > 200) {
+        await ctx.reply(s.lang === 'RU' ? 'Напишите имя и фамилию, минимум две буквы в каждом.' : 'Ism va familiyani yozing, har biri kamida ikki harfdan iborat bo‘lsin.');
+        return;
+      }
+      try {
+        await api.setRealName(chatOf(ctx), parts[0], parts.slice(1).join(' '));
+        s.realNameConfirmed = true;
+        s.step = 'menu';
+        await ctx.reply(s.lang === 'RU' ? '✅ Имя и фамилия сохранены.' : '✅ Ism-familiyangiz saqlandi.');
+        await showMainMenu(ctx, s, true);
+      } catch (err) {
+        log.error('Real name save error', err);
+        await ctx.reply(t(s.lang, 'error'));
+      }
+      return;
+    }
     if (s.step !== 'patient_name') return;
     const patientName = ctx.message.text.trim().replace(/\s+/g, ' ');
     const parts = patientName.split(' ');

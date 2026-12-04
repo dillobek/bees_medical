@@ -8,7 +8,7 @@ import { BillingService, CLICK_HOLD_MINUTES, tashkentNow, toMinutes } from '../b
 import { ClickService } from '../billing/click.service';
 import { SettingsService } from '../billing/settings.service';
 import { WalletService } from '../billing/wallet.service';
-import { BotCreateAppointmentDto, BotCrmLinkDto, BotRegisterUserDto, isDate, isTelegramId } from './internal-bot.dto';
+import { BotCreateAppointmentDto, BotCrmLinkDto, BotRealNameDto, BotRegisterUserDto, isDate, isTelegramId } from './internal-bot.dto';
 
 const doctorPublic = {
   id: true,
@@ -19,7 +19,7 @@ const doctorPublic = {
   clinic: { select: { id: true, nameUz: true, nameRu: true } },
 } as const;
 
-const userPublic = { id: true, phone: true, firstName: true, lastName: true, language: true } as const;
+const userPublic = { id: true, phone: true, firstName: true, lastName: true, realNameConfirmedAt: true, language: true } as const;
 
 /**
  * Telegram bot (backend servisi) uchun ma'lumotlar qatlami.
@@ -60,8 +60,6 @@ export class InternalBotService {
   async registerUser(dto: BotRegisterUserDto) {
     const telegramId = this.tg(dto.telegramId);
     const data = {
-      firstName: dto.firstName || undefined,
-      lastName: dto.lastName || undefined,
       language: dto.language || Language.UZ,
       telegramId,
     };
@@ -70,7 +68,7 @@ export class InternalBotService {
     const user = await this.prisma.user.upsert({
       where: { phone: dto.phone },
       create: { phone: dto.phone, ...data },
-      update: data,
+      update: { ...data, realNameConfirmedAt: null },
       select: userPublic,
     });
     return { user };
@@ -80,6 +78,14 @@ export class InternalBotService {
     const user = await this.requireUser(telegramId);
     await this.prisma.user.update({ where: { id: user.id }, data: { language } });
     return { ok: true };
+  }
+
+  async setRealName(telegramId: string, dto: BotRealNameDto) {
+    const user = await this.requireUser(telegramId);
+    const firstName = dto.firstName.trim().replace(/\s+/g, ' ');
+    const lastName = dto.lastName.trim().replace(/\s+/g, ' ');
+    if (firstName.length < 2 || lastName.length < 2) throw new BadRequestException('Ism va familiyani kiriting');
+    return { user: await this.prisma.user.update({ where: { id: user.id }, data: { firstName, lastName, realNameConfirmedAt: new Date() }, select: userPublic }) };
   }
 
   // ─── Katalog ───────────────────────────────────────
@@ -129,6 +135,7 @@ export class InternalBotService {
 
   async createAppointment(dto: BotCreateAppointmentDto) {
     const user = await this.requireUser(dto.telegramId);
+    if (!user.realNameConfirmedAt) throw new BadRequestException('Avval haqiqiy ism-familiyangizni botda kiriting');
     const appointment = await this.appointments.create({
       doctorId: dto.doctorId,
       date: dto.date,

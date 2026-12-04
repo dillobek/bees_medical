@@ -191,6 +191,7 @@ model User {
   phone                      String                       @unique
   firstName                  String?
   lastName                   String?
+  realNameConfirmedAt        DateTime?
   language                   Language                     @default(UZ)
   regionId                   String?
   createdAt                  DateTime                     @default(now())

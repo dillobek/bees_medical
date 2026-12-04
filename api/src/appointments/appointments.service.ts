@@ -3,20 +3,24 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../common/prisma.service';
 import { CreateAppointmentDto } from './dto/create-appointment.dto';
 import { BillingService, tashkentNow, toMinutes } from '../billing/billing.service';
 import { SettingsService } from '../billing/settings.service';
 import { WalletService } from '../billing/wallet.service';
+import { DoctorAppointmentNotifier } from './doctor-appointment-notifier.service';
 
 @Injectable()
 export class AppointmentsService {
+  private readonly logger = new Logger(AppointmentsService.name);
   constructor(
     private readonly prisma: PrismaService,
     private readonly billing: BillingService,
     private readonly wallet: WalletService,
     private readonly settings: SettingsService,
+    private readonly notifier: DoctorAppointmentNotifier,
   ) {}
 
   async create(dto: CreateAppointmentDto) {
@@ -29,6 +33,10 @@ export class AppointmentsService {
 
     // Bemor (Mini App / bot) faqat bugun yoki ertaga uchun navbat oladi (Toshkent vaqti).
     if (dto.userId) {
+      if (!dto.patientName?.trim() || dto.patientName.trim().split(/\s+/).length < 2) {
+        throw new BadRequestException('Bemorning ism-familiyasini kiriting');
+      }
+      dto.patientName = dto.patientName.trim().replace(/\s+/g, ' ');
       const [todayKey, tomorrowKey] = this.billing.bookableDates();
       if (dto.date !== todayKey && dto.date !== tomorrowKey) throw new BadRequestException('Navbatni faqat bugun yoki ertaga uchun olish mumkin');
       if (dto.date === todayKey && toMinutes(dto.startTime) <= tashkentNow().minutes) throw new BadRequestException('Bu vaqt o‘tib ketgan');
@@ -54,7 +62,6 @@ export class AppointmentsService {
       if (dto.childId) {
         const child = await this.prisma.userChild.findFirst({ where: { id: dto.childId, userId: dto.userId } });
         if (!child) throw new NotFoundException('Farzand topilmadi');
-        dto.patientName = `${child.firstName} ${child.lastName}`.trim();
         if (!dto.patientPnfl && child.pnfl) dto.patientPnfl = child.pnfl;
         dto.patientRelation = 'CHILD';
       }
@@ -93,7 +100,7 @@ export class AppointmentsService {
     }
 
     const { childId: _childId, extraServiceIds: _extra, paymentMethod: _pm, ...fields } = dto;
-    return this.prisma.$transaction(async (tx) => {
+    const created = await this.prisma.$transaction(async (tx) => {
       const appointment = await tx.appointment.create({
         data: {
           ...fields,
@@ -114,6 +121,10 @@ export class AppointmentsService {
         include: { doctor: { select: { id: true, firstName: true, lastName: true, phone: true, room: true, workLocation: true, clinic: true, specialty: true } } },
       });
     });
+    await this.notifier.notify(created).catch((error) => {
+      this.logger.warn(`Navbat ${created.id} uchun Telegram xabari yuborilmadi: ${error instanceof Error ? error.message : 'unknown error'}`);
+    });
+    return created;
   }
 
   async findById(id: string) {

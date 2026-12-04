@@ -98,7 +98,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { Phone, Smartphone } from "lucide-react";
+import { Phone } from "lucide-react";
 import toast from "react-hot-toast";
 import { registerUser } from "../../../lib/api";
 import BackButton from "./BackButton";
@@ -110,10 +110,10 @@ interface RegisterPageProps {
   tgUser?: any;
 }
 
-export default function RegisterPage({ lang, onDone, onBack, tgUser }: RegisterPageProps) {
+export default function RegisterPage({ lang, onDone, onBack }: RegisterPageProps) {
   const [phone, setPhone] = useState("+998");
-  const [firstName, setFirstName] = useState(tgUser?.first_name || "");
-  const [lastName, setLastName] = useState(tgUser?.last_name || "");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [gender, setGender] = useState<"MALE" | "FEMALE" | "">("");
   const [loading, setLoading] = useState(false);
 
@@ -130,6 +130,7 @@ export default function RegisterPage({ lang, onDone, onBack, tgUser }: RegisterP
 
   const submit = async () => {
     if (phone.length !== 13) return toast.error(lang === "UZ" ? "To'g'ri telefon raqam kiriting" : "Введите правильный номер");
+    if (firstName.trim().length < 2 || lastName.trim().length < 2) return toast.error(lang === 'UZ' ? 'Haqiqiy ism va familiyangizni kiriting' : 'Введите ваши настоящие имя и фамилию');
     if (!gender) return toast.error(lang === "UZ" ? "Jinsni tanlang" : "Выберите пол");
     setLoading(true);
     try {
@@ -164,13 +165,6 @@ export default function RegisterPage({ lang, onDone, onBack, tgUser }: RegisterP
 
         <h2 className="text-xl font-semibold text-black mb-1">{tr.title}</h2>
         <p className="text-sm text-gray-400 mb-6">Bees Healthcare</p>
-
-        {tgUser && (
-          <div className="flex items-center gap-2 bg-gray-50 rounded-xl px-3 py-2.5 mb-4 text-sm text-black">
-            <Smartphone className="w-4 h-4 text-gray-400 flex-shrink-0" />
-            <span className="text-gray-600">Telegram: {tgUser.first_name} {tgUser.last_name || ""}</span>
-          </div>
-        )}
 
         <div className="space-y-3">
           <div className="relative">

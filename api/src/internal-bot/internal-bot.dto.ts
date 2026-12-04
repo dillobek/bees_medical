@@ -16,18 +16,6 @@ export class BotRegisterUserDto {
   @Matches(/^\+\d{7,15}$/, { message: 'Telefon raqam noto‘g‘ri' })
   phone: string;
 
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(100)
-  firstName?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(100)
-  lastName?: string;
-
   @ApiPropertyOptional({ enum: Language })
   @IsEnum(Language)
   @IsOptional()
@@ -38,6 +26,18 @@ export class BotLanguageDto {
   @ApiProperty({ enum: Language })
   @IsEnum(Language)
   language: Language;
+}
+
+export class BotRealNameDto {
+  @ApiProperty({ example: 'Ali' })
+  @IsString()
+  @Matches(/^\S.{0,98}\S$/u, { message: 'Ism kamida 2 ta belgidan iborat bo‘lsin' })
+  firstName: string;
+
+  @ApiProperty({ example: 'Valiyev' })
+  @IsString()
+  @Matches(/^\S.{0,98}\S$/u, { message: 'Familiya kamida 2 ta belgidan iborat bo‘lsin' })
+  lastName: string;
 }
 
 export class BotCreateAppointmentDto {

@@ -19,6 +19,7 @@ export interface BotUser {
   phone: string;
   firstName: string | null;
   lastName: string | null;
+  realNameConfirmedAt: string | null;
   language: Language;
 }
 
@@ -124,12 +125,16 @@ export class BeesApi {
     return (await this.request<{ user: BotUser | null }>('GET', `/users/${this.id(telegramId)}`)).user;
   }
 
-  async registerUser(data: { telegramId: number; phone: string; firstName?: string; lastName?: string; language: Language }) {
+  async registerUser(data: { telegramId: number; phone: string; language: Language }) {
     return (await this.request<{ user: BotUser }>('POST', '/users', { ...data, telegramId: String(data.telegramId) })).user;
   }
 
   setLanguage(telegramId: number, language: Language) {
     return this.request<{ ok: true }>('PATCH', `/users/${this.id(telegramId)}/language`, { language });
+  }
+
+  async setRealName(telegramId: number, firstName: string, lastName: string) {
+    return (await this.request<{ user: BotUser }>('PATCH', `/users/${this.id(telegramId)}/real-name`, { firstName, lastName })).user;
   }
 
   // Katalog

@@ -243,7 +243,7 @@ export class DoctorExtrasService {
       where: { id: appointmentId },
       data: {
         userId,
-        patientName: [user.firstName, user.lastName].filter(Boolean).join(' ') || appointment.patientName,
+        patientName: appointment.patientName || [user.firstName, user.lastName].filter(Boolean).join(' '),
         patientPhone: user.phone || appointment.patientPhone,
         patientPnfl: user.pnfl || appointment.patientPnfl,
       },
