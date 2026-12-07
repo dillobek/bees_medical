@@ -223,6 +223,13 @@ export class TvService {
     return svg;
   }
 
+  /** Rasmiy bot: ekrandagi "botdan navbat oling" reklamasi uchun havola va QR. */
+  private async botInfo() {
+    const username = (process.env.TELEGRAM_BOT_USERNAME || 'BeesUz_bot').replace(/^@/, '');
+    const url = `https://t.me/${username}`;
+    return { username, qr: await this.qrSvg(url) };
+  }
+
   /** Shifokor TV si: { doctorId (ichki), board (ekranga) } */
   async doctorBoard(token: string) {
     if (!TOKEN_RE.test(token || '')) throw new NotFoundException('Ekran topilmadi');
@@ -259,6 +266,7 @@ export class TvService {
         current,
         next,
         followQr: await this.qrSvg(followUrl),
+        bot: await this.botInfo(),
         ads: await this.activeAds(doctor.clinicId),
         serverTime: new Date().toISOString(),
       },

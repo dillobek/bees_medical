@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { ConnectionBadge, KeepAwake, SoundGate, saveTvPath, useBoardStream } from '../../_lib/hooks';
 import { AdPlayer, type TvAd } from '../../_lib/ads';
-import { Backdrop, CallOverlay, Message, TopBar, initials, useCallQueue } from '../../_lib/ui';
+import { PromoCarousel } from '../../_lib/promo';
+import { Backdrop, CallOverlay, Message, TopBar, useCallQueue } from '../../_lib/ui';
 
 type DoctorBoard = {
   kind: 'doctor';
@@ -11,11 +12,13 @@ type DoctorBoard = {
   current: number;
   next: number[];
   followQr: string;
+  bot: { username: string; qr: string };
   ads: TvAd[];
 };
 
 /**
  * Shifokor eshigi tepasidagi TV: hozirgi navbat, keyingilar, chaqiruv animatsiyasi va ovozi.
+ * O'ngda — rasmiy botga taklif (aylanuvchi animatsion slaydlar + QR).
  * Reklamalar bo'lsa — chap tomonda aylanadi, navbat raqami o'ngda doim ko'rinib turadi.
  */
 export default function DoctorTvPage({ params }: { params: { token: string } }) {
@@ -71,19 +74,14 @@ export default function DoctorTvPage({ params }: { params: { token: string } }) 
       </div>
     ) : null;
 
-  const qr = board ? (
-    <div className="tv-card tv-follow">
-      <div className="tv-follow__qr" dangerouslySetInnerHTML={{ __html: board.followQr }} />
-      <div className="tv-follow__text">
-        <b>Navbatingizni telefonda kuzating</b>
-        <span>Skanerlang va navbat raqamingizni botga yozing — navbatingiz yaqinlashganda xabar keladi.</span>
-      </div>
+  const label = (
+    <div className="tv-now__label">
+      <i /> Hozir qabulda
+      {d?.room && <span className="tv-now__room">{d.room}-xona</span>}
     </div>
-  ) : null;
+  );
 
-  const photo = d ? (
-    d.photo ? <img className="tv-doc__photo" src={d.photo} alt="" /> : <div className="tv-doc__initials">{initials(d.name)}</div>
-  ) : null;
+  const promo = board ? <PromoCarousel bot={board.bot} followQr={board.followQr} paused={!!active} /> : null;
 
   return (
     <>
@@ -97,51 +95,21 @@ export default function DoctorTvPage({ params }: { params: { token: string } }) 
             <AdPlayer ads={board.ads} paused={!!active} />
             <aside className="tv-side">
               <section className="tv-now tv-now--compact">
-                <div className="tv-now__label">
-                  <i /> Hozir qabulda
-                </div>
+                {label}
                 {number}
                 {nextChips}
               </section>
-              <div className="tv-card tv-doc tv-doc--row">
-                {photo}
-                <div style={{ minWidth: 0 }}>
-                  <div className="tv-doc__name">{d.name}</div>
-                  {d.specialty && <div className="tv-doc__spec">{d.specialty}</div>}
-                </div>
-                {d.room && (
-                  <div className="tv-doc__room">
-                    <b>{d.room}</b>-xona
-                  </div>
-                )}
-              </div>
-              {qr}
+              {board && <PromoCarousel bot={board.bot} followQr={board.followQr} compact paused={!!active} />}
             </aside>
           </main>
         ) : (
           <main className="tv-doctor">
             <section className="tv-now">
-              <div className="tv-now__label">
-                <i /> Hozir qabulda
-              </div>
+              {label}
               {number}
               {nextChips}
             </section>
-            <aside className="tv-side">
-              <div className="tv-card tv-doc">
-                {photo}
-                <div>
-                  <div className="tv-doc__name">{d.name}</div>
-                  {d.specialty && <div className="tv-doc__spec">{d.specialty}</div>}
-                </div>
-                {d.room && (
-                  <div className="tv-doc__room">
-                    <b>{d.room}</b>-xona
-                  </div>
-                )}
-              </div>
-              {qr}
-            </aside>
+            <aside className="tv-side">{promo}</aside>
           </main>
         )}
       </div>

@@ -168,6 +168,118 @@
 /* Ekranni uyg'oq ushlovchi ko'rinmas video (Wake Lock yo'q brauzerlar uchun) */
 .tv-keepawake { position: fixed; right: 0; bottom: 0; width: 2px; height: 2px; opacity: 0.01; pointer-events: none; }
 
+/* ── Botga taklif: aylanib turadigan animatsion reklama ── */
+.tv-promo {
+  --promo-accent: #ffc61a;
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  justify-content: center;
+  padding: 4vh 2.6vw 5vh;
+  border-radius: 2.4vw 2.4vw 2.4vw 0.7vw;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02));
+  border: 1px solid var(--tv-line);
+  transition: border-color 0.8s ease;
+}
+.tv-promo__glow {
+  position: absolute;
+  width: 30vw;
+  height: 30vw;
+  right: -12vw;
+  top: -12vw;
+  border-radius: 50%;
+  background: var(--promo-accent);
+  opacity: 0.16;
+  filter: blur(4vw);
+  transition: background 0.8s ease;
+  animation: tv-glow 6s ease-in-out infinite alternate;
+}
+@keyframes tv-glow { to { transform: translate(-3vw, 4vh) scale(1.2); } }
+.tv-promo__body { position: relative; animation: tv-promo-in 0.8s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+@keyframes tv-promo-in { from { opacity: 0; transform: translateY(3vh); } to { opacity: 1; transform: none; } }
+.tv-promo__head { display: flex; align-items: center; gap: 1vw; }
+.tv-promo__icon {
+  display: grid;
+  place-items: center;
+  width: 4.4vw;
+  height: 4.4vw;
+  border-radius: 1.2vw;
+  background: var(--promo-accent);
+  color: #111;
+  animation: tv-icon-pop 0.9s 0.15s cubic-bezier(0.2, 1.6, 0.35, 1) both;
+}
+.tv-promo__icon svg { width: 2.4vw; height: 2.4vw; }
+@keyframes tv-icon-pop { from { transform: scale(0) rotate(-20deg); } to { transform: none; } }
+.tv-promo__kicker { font-size: 1.3vw; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--promo-accent); }
+.tv-promo__title { margin-top: 2.4vh; font-size: 3.6vw; font-weight: 800; line-height: 1.05; letter-spacing: -0.03em; animation: tv-rise 0.7s 0.2s both; }
+.tv-promo__text { margin-top: 1.6vh; font-size: 1.7vw; line-height: 1.4; color: #d6d5cf; animation: tv-rise 0.7s 0.35s both; }
+.tv-promo__cta { position: relative; margin-top: 5vh; display: flex; align-items: center; gap: 1.8vw; }
+.tv-promo__qr {
+  position: relative;
+  flex-shrink: 0;
+  width: 14vw;
+  height: 14vw;
+  padding: 0.7vw;
+  border-radius: 1.2vw;
+  background: #fff;
+  box-shadow: 0 0 0 0.3vw var(--promo-accent);
+  animation: tv-qr-pulse 2.2s ease-in-out infinite;
+  overflow: hidden;
+}
+.tv-promo__qr svg { width: 100%; height: 100%; display: block; }
+@keyframes tv-qr-pulse { 50% { box-shadow: 0 0 0 0.8vw color-mix(in srgb, var(--promo-accent) 35%, transparent); } }
+.tv-promo__scan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 18%;
+  top: -20%;
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--promo-accent) 45%, transparent), transparent);
+  animation: tv-scan 2.6s linear infinite;
+}
+@keyframes tv-scan { to { top: 100%; } }
+.tv-promo__how { display: flex; flex-direction: column; gap: 1vh; min-width: 0; }
+.tv-promo__how b { font-size: 1.7vw; }
+.tv-promo__arrow { font-size: 2.6vw; line-height: 1; color: var(--promo-accent); animation: tv-nudge 1.2s ease-in-out infinite; }
+@keyframes tv-nudge { 50% { transform: translateX(-0.8vw); } }
+.tv-promo__bot {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6vw;
+  width: fit-content;
+  padding: 0.9vh 1.2vw;
+  border-radius: 99px;
+  background: #229ed9;
+  color: #fff;
+  font-size: 1.6vw;
+  font-weight: 700;
+}
+.tv-promo__dots { position: absolute; left: 2.6vw; right: 2.6vw; bottom: 2.4vh; display: flex; gap: 0.5vw; }
+.tv-promo__dots i { flex: 1; height: 0.45vh; border-radius: 99px; background: var(--tv-line); overflow: hidden; }
+.tv-promo__dots i.on { background: rgba(255, 255, 255, 0.18); }
+.tv-promo__dots b { display: block; height: 100%; background: var(--promo-accent); animation: tv-progress linear both; }
+@keyframes tv-progress { from { width: 0; } to { width: 100%; } }
+
+/* Ixcham variant (reklama videosi bilan yonma-yon) */
+.tv-promo--compact { justify-content: flex-start; padding: 2.2vh 1.6vw 3.6vh; }
+.tv-promo--compact .tv-promo__cta { margin-top: auto; padding-top: 1.5vh; }
+.tv-promo--compact .tv-promo__dots { left: 1.6vw; right: 1.6vw; bottom: 1.6vh; }
+.tv-promo--compact .tv-promo__icon { width: 3vw; height: 3vw; border-radius: 0.8vw; }
+.tv-promo--compact .tv-promo__icon svg { width: 1.7vw; height: 1.7vw; }
+.tv-promo--compact .tv-promo__kicker { font-size: 0.95vw; }
+.tv-promo--compact .tv-promo__title { margin-top: 1.2vh; font-size: 1.9vw; }
+.tv-promo--compact .tv-promo__text { margin-top: 0.8vh; font-size: 1vw; }
+.tv-promo--compact .tv-promo__qr { width: 7.5vw; height: 7.5vw; padding: 0.4vw; border-radius: 0.8vw; }
+.tv-promo--compact .tv-promo__how b { font-size: 1vw; }
+.tv-promo--compact .tv-promo__arrow { font-size: 1.8vw; }
+.tv-promo--compact .tv-promo__bot { font-size: 0.95vw; padding: 0.6vh 0.9vw; }
+
+/* "Hozir qabulda · 10-xona" */
+.tv-now__room { margin-left: auto; padding: 0.6vh 1vw; border-radius: 0.9vw; background: var(--tv-honey); color: #111; letter-spacing: 0; text-transform: none; font-weight: 800; }
+
 /* ── Chaqiruv (to'liq ekran) ── */
 .tv-call {
   position: absolute;
