@@ -32,6 +32,15 @@ export interface Doctor {
   clinic: Named | null;
 }
 
+export interface QueueFollow {
+  doctorName: string;
+  specialty: string | null;
+  room: string | null;
+  current: number;
+  ticket: number | null;
+  ahead: number | null;
+}
+
 export interface Slot {
   start: string;
   end: string;
@@ -220,5 +229,14 @@ export class BeesApi {
       chatId: String(chatId),
       title: title?.slice(0, 255),
     });
+  }
+
+  // Jonli navbat: shifokor navbatini kuzatish (klinikada qog'oz navbat olganlar uchun ham)
+  followQueue(doctorId: string, chatId: number, ticket?: number) {
+    return this.request<QueueFollow>('POST', '/queue-follow', { doctorId, chatId: String(chatId), ...(ticket ? { ticket } : {}) });
+  }
+
+  unfollowQueue(doctorId: string, chatId: number) {
+    return this.request<{ success: boolean }>('POST', '/queue-unfollow', { doctorId, chatId: String(chatId) });
   }
 }

@@ -284,6 +284,7 @@ export const callNextDoctorAppointment = (doctorId: string) => api.post(`/doctor
 export const getDoctorQueueState = (doctorId: string) => api.get(`/doctor-panel/${doctorId}/queue/state`);
 export const callDoctorQueueNumber = (doctorId: string, number: number) => api.post(`/doctor-panel/${doctorId}/queue/call`, { number });
 export const resetDoctorQueue = (doctorId: string) => api.post(`/doctor-panel/${doctorId}/queue/reset`);
+export const getDoctorQueueFollow = (doctorId: string) => api.get(`/doctor-panel/${doctorId}/queue/follow`);
 export const getDoctorQueueGroup = (doctorId: string) => api.get(`/doctor-panel/${doctorId}/queue-group`);
 export const createDoctorQueueGroupLink = (doctorId: string) => api.post(`/doctor-panel/${doctorId}/queue-group/link`);
 export const testDoctorQueueGroup = (doctorId: string) => api.post(`/doctor-panel/${doctorId}/queue-group/test`);

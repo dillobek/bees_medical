@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Megaphone, RotateCcw, X, ChevronRight } from 'lucide-react';
+import { Megaphone, RotateCcw, X, ChevronRight, QrCode, Copy, Printer, Users } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { callDoctorQueueNumber, callNextDoctorAppointment, getDoctorQueueState, resetDoctorQueue } from '../../../lib/api';
+import { callDoctorQueueNumber, callNextDoctorAppointment, getDoctorQueueFollow, getDoctorQueueState, resetDoctorQueue } from '../../../lib/api';
 
 type Booked = { number: number; appointmentId: string; name: string; time: string; status: string; telegram: boolean };
-type QueueState = { date: string; max: number; current: number; next: number | null; called: number[]; booked: Booked[]; groupLinked: boolean };
+type QueueState = { date: string; max: number; current: number; next: number | null; called: number[]; booked: Booked[]; groupLinked: boolean; followUrl?: string; watchers?: number };
+type FollowInfo = { url: string; svg: string; doctorName: string; room: string | null };
 
 /** Chaqiruv natijasini qisqa xabar bilan ko'rsatadi (panelning boshqa joylarida ham ishlatiladi). */
 export function reportQueueCall(data: any) {
   const no = data?.queueNumber ? `№${data.queueNumber}` : 'Navbat';
   const sent = data?.sent || {};
-  const targets = [sent.group && 'guruhga', sent.patient && 'bemorga'].filter(Boolean);
-  if (targets.length) toast.success(`${no} chaqirildi — ${targets.join(' va ')} xabar ketdi`);
-  else if (!sent.groupLinked) toast(`${no} chaqirildi. Telegram guruh ulanmagan — Sozlamalar → Navbat guruhi`, { icon: '⚠️' });
-  else toast(`${no} chaqirildi, lekin Telegram xabari yuborilmadi`, { icon: '⚠️' });
+  const parts = [sent.group && 'guruhga', sent.recipients ? `${sent.recipients} kishiga bot orqali` : ''].filter(Boolean);
+  if (parts.length) toast.success(`${no} chaqirildi — ${parts.join(' va ')} xabar ketdi`);
+  else if (!sent.groupLinked) toast(`${no} chaqirildi. Telegram guruh ulanmagan va botda kuzatuvchi yo‘q`, { icon: '⚠️' });
+  else toast(`${no} chaqirildi, lekin guruhga xabar yuborilmadi`, { icon: '⚠️' });
 }
 
 /**
@@ -23,6 +24,30 @@ export function reportQueueCall(data: any) {
 export default function QueueCallerSheet({ doctorId, open, onClose, onCalled }: { doctorId: string; open: boolean; onClose: () => void; onCalled?: () => void }) {
   const [state, setState] = useState<QueueState | null>(null);
   const [busy, setBusy] = useState<number | 'next' | 'reset' | null>(null);
+  const [follow, setFollow] = useState<FollowInfo | null>(null);
+
+  const showFollow = async () => {
+    if (follow) { setFollow(null); return; }
+    try { const { data } = await getDoctorQueueFollow(doctorId); setFollow(data); }
+    catch (error: any) { toast.error(error?.response?.data?.message || 'QR kodni olib bo‘lmadi'); }
+  };
+
+  const copyFollow = async () => {
+    if (!follow) return;
+    try { await navigator.clipboard.writeText(follow.url); toast.success('Havola nusxalandi'); }
+    catch { toast.error('Nusxalab bo‘lmadi'); }
+  };
+
+  const printFollow = () => {
+    if (!follow) return;
+    const w = window.open('', '_blank');
+    if (!w) { toast.error('Chop etish oynasi ochilmadi. Havolani nusxalang'); return; }
+    const esc = (v: string) => v.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] as string));
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Jonli navbat</title><style>body{font-family:system-ui,sans-serif;text-align:center;padding:40px;color:#1e1e1e}h1{font-size:34px;margin:0}h2{font-size:22px;font-weight:500;margin:8px 0 24px}.qr{width:340px;margin:0 auto}p{font-size:18px;line-height:1.5}</style></head><body><h1>Jonli navbat</h1><h2>${esc(follow.doctorName)}${follow.room ? ` · ${esc(follow.room)}-xona` : ''}</h2><div class="qr">${follow.svg}</div><p>Telefon kamerasi bilan skanerlang va qo‘lingizdagi navbat raqamini botga yozing.<br>Navbatingiz yaqinlashganda Telegram orqali xabar keladi.</p><p style="font-size:14px;color:#777">${esc(follow.url)}</p></body></html>`);
+    w.document.close();
+    w.focus();
+    setTimeout(() => w.print(), 300);
+  };
 
   const load = useCallback(async () => {
     try { const { data } = await getDoctorQueueState(doctorId); setState(data); }
@@ -106,8 +131,30 @@ export default function QueueCallerSheet({ doctorId, open, onClose, onCalled }: 
           </div>
 
           {state && !state.groupLinked && (
-            <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">Telegram guruh ulanmagan: xabar faqat bemorlarga boradi. Ulash: Sozlamalar → Navbat guruhi.</p>
+            <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">Telegram guruh ulanmagan. Ulash: Sozlamalar → Navbat guruhi.</p>
           )}
+
+          {/* Jonli navbat: hamma uchun — bot orqali kuzatish */}
+          <div className="mt-3 rounded-2xl border border-[#e8e8e3] p-3">
+            <div className="flex items-center gap-3">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#f4f4f1]"><Users className="h-4 w-4" /></span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-[#1e1e1e]">Har chaqiruv hammaga boradi</p>
+                <p className="text-[11px] leading-snug text-[#66665f]">Guruhga, bugun yozilgan barcha bemorlarga (bot, ilova, klinika — farqi yo‘q) va QR orqali ulanganlarga{state?.watchers ? ` · QR orqali: ${state.watchers} kishi` : ''}.</p>
+              </div>
+              <button type="button" onClick={() => void showFollow()} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-[#f4f4f1] px-3 text-xs font-semibold"><QrCode className="h-4 w-4" /> QR</button>
+            </div>
+            {follow && (
+              <div className="mt-3 flex flex-col items-center gap-2 border-t border-[#e8e8e3] pt-3 text-center">
+                <img src={`data:image/svg+xml;utf8,${encodeURIComponent(follow.svg)}`} alt="Jonli navbat QR kodi" className="h-44 w-44" />
+                <p className="text-[11px] text-[#66665f]">Klinikada navbat olganlar skanerlaydi va qo‘lidagi raqamni botga yozadi — navbati yaqinlashganda ogohlantiriladi.</p>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => void copyFollow()} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#f4f4f1] px-3 text-xs font-semibold"><Copy className="h-3.5 w-3.5" /> Havolani nusxalash</button>
+                  <button type="button" onClick={printFollow} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#1e1e1e] px-3 text-xs font-semibold text-white"><Printer className="h-3.5 w-3.5" /> Chop etish</button>
+                </div>
+              </div>
+            )}
+          </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#66665f]">
             <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-primary-400" /> Hozirgi</span>
@@ -143,7 +190,7 @@ export default function QueueCallerSheet({ doctorId, open, onClose, onCalled }: 
               );
             })}
           </div>
-          <p className="mt-3 text-[11px] text-[#a3a39c]">Raqamni bossangiz — bot guruhga “Navbat №…” deb yozadi, shu raqamda yozilgan bemorga ham xabar boradi.</p>
+          <p className="mt-3 text-[11px] text-[#a3a39c]">Raqamni bossangiz — “Hozir qabulda: №…” xabari guruhga va kutayotgan hammaga boradi. Navbati kelgan bemorga “Navbatingiz keldi”, 1–2 kishi qolganlarga “tez orada” deb alohida ovozli xabar ketadi.</p>
         </div>
       </div>
     </div>

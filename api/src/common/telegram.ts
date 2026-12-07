@@ -13,14 +13,14 @@ export function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-export async function sendTelegramMessage(chatId: string, html: string): Promise<TelegramSendResult> {
+export async function sendTelegramMessage(chatId: string, html: string, options: { silent?: boolean } = {}): Promise<TelegramSendResult> {
   const token = process.env.BOT_TOKEN;
   if (!token) return { ok: false, error: 'BOT_TOKEN sozlanmagan' };
   try {
     const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatId, text: html, parse_mode: 'HTML', disable_web_page_preview: true }),
+      body: JSON.stringify({ chat_id: chatId, text: html, parse_mode: 'HTML', disable_web_page_preview: true, disable_notification: !!options.silent }),
       signal: AbortSignal.timeout(8000),
     });
     const body: any = await response.json().catch(() => ({}));

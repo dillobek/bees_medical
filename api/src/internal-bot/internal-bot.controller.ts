@@ -15,7 +15,7 @@ import {
 import { ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { Public } from '../common/security';
 import { InternalBotService } from './internal-bot.service';
-import { BotCreateAppointmentDto, BotCrmLinkDto, BotLanguageDto, BotPayDto, BotQueueGroupLinkDto, BotRealNameDto, BotRegisterUserDto } from './internal-bot.dto';
+import { BotCreateAppointmentDto, BotCrmLinkDto, BotLanguageDto, BotPayDto, BotQueueFollowDto, BotQueueGroupLinkDto, BotRealNameDto, BotRegisterUserDto } from './internal-bot.dto';
 
 /**
  * Faqat bot kaliti (API_KEY_BOT) bilan kelgan so'rovlar o'tadi.
@@ -145,5 +145,17 @@ export class InternalBotController {
   @ApiOperation({ summary: 'Shifokor navbat guruhini Telegram guruhga bog‘lash' })
   queueGroupLink(@Body() dto: BotQueueGroupLinkDto) {
     return this.service.linkQueueGroup(dto);
+  }
+
+  @Post('queue-follow')
+  @ApiOperation({ summary: 'Shifokorning jonli navbatini bot orqali kuzatish (ixtiyoriy: qo‘ldagi raqam)' })
+  queueFollow(@Body() dto: BotQueueFollowDto) {
+    return this.service.followQueue(dto.doctorId, dto.chatId, dto.ticket);
+  }
+
+  @Post('queue-unfollow')
+  @ApiOperation({ summary: 'Jonli navbat kuzatuvini to‘xtatish' })
+  queueUnfollow(@Body() dto: BotQueueFollowDto) {
+    return this.service.unfollowQueue(dto.doctorId, dto.chatId);
   }
 }

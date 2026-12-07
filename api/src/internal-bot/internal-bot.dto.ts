@@ -1,4 +1,5 @@
-import { IsEnum, IsIn, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { IsEnum, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Language } from '@prisma/client';
 
@@ -110,6 +111,24 @@ export class BotQueueGroupLinkDto {
   @IsString()
   @MaxLength(255)
   title?: string;
+}
+
+export class BotQueueFollowDto {
+  @ApiProperty()
+  @Matches(/^[0-9a-f-]{36}$/i)
+  doctorId: string;
+
+  @ApiProperty({ description: 'Shaxsiy chat id' })
+  @Matches(/^\d{1,20}$/)
+  chatId: string;
+
+  @ApiPropertyOptional({ description: 'Qo‘lidagi navbat raqami (1–100)' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  ticket?: number;
 }
 
 export const isTelegramId = (value: string) => TELEGRAM_ID.test(value);

@@ -175,6 +175,13 @@ export class DoctorPanelController {
     return this.queueCall.callNumber(doctorId, dto.number);
   }
 
+  @Get(':doctorId/queue/follow')
+  @ApiOperation({ summary: 'Jonli navbat havolasi va QR kod (bemorlar bot orqali kuzatadi)' })
+  queueFollow(@Param('doctorId') doctorId: string, @CurrentActor() actor: Actor) {
+    assertSelfDoctor(actor, doctorId);
+    return this.queueCall.followInfo(doctorId);
+  }
+
   @Post(':doctorId/queue/reset')
   @ApiOperation({ summary: 'Bugungi tartibni 1 dan boshlash' })
   resetQueue(@Param('doctorId') doctorId: string, @CurrentActor() actor: Actor) {

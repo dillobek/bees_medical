@@ -1,5 +1,6 @@
 import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'crypto';
+import * as QRCode from 'qrcode';
 import { PrismaService } from '../common/prisma.service';
 import { RedisService } from '../common/redis.service';
 import { escapeHtml, sendTelegramMessage } from '../common/telegram';
@@ -143,6 +144,8 @@ export class QueueCallService {
       called: st.called,
       booked,
       groupLinked: !!doctor?.queueGroupChatId,
+      followUrl: this.followUrl(doctorId),
+      watchers: await this.redis.getClient().hlen(this.subsKey(doctorId, day)),
     };
   }
 
@@ -206,24 +209,9 @@ export class QueueCallService {
       group = await this.sendToGroup(doctor, `📢 <b>Navbat №${number}</b>\n\n${lines.join('\n')}`);
     }
 
-    // 2) Shu raqamda yozilgan bemorning o'ziga — bot orqali
-    let patient = false;
-    const tg = appointment?.user?.telegramId;
-    if (appointment && tg) {
-      const ru = appointment.user?.language === 'RU';
-      const doctorName = escapeHtml(`${doctor.lastName} ${doctor.firstName}`.trim());
-      const body = ru
-        ? [`Номер очереди: <b>№${number}</b>`, `Пациент: ${escapeHtml(fullName || '')}`, `Врач: ${doctorName}`, doctor.room ? `Кабинет: <b>${escapeHtml(doctor.room)}</b>` : '']
-        : [`Navbat raqami: <b>№${number}</b>`, `Bemor: ${escapeHtml(fullName || '')}`, `Shifokor: ${doctorName}`, doctor.room ? `Xona: <b>${escapeHtml(doctor.room)}</b>` : ''];
-      const text = [
-        ru ? '🔔 <b>Ваша очередь подошла!</b>' : '🔔 <b>Navbatingiz keldi!</b>',
-        body.filter(Boolean).join('\n'),
-        ru ? 'Пожалуйста, пройдите к врачу.' : 'Iltimos, shifokor xonasiga kiring.',
-      ].join('\n\n');
-      const result = await sendTelegramMessage(tg.toString(), text);
-      patient = result.ok;
-      if (!result.ok) this.logger.warn(`Bemorga navbat xabari yuborilmadi (${appointment.id}): ${result.error}`);
-    }
+    // 2) Jonli navbat: bugun shu shifokorni kutayotgan HAMMAGA bot orqali (fonda yuboriladi).
+    const recipients = await this.liveRecipients(doctorId, day, list, numbers);
+    void this.broadcast(recipients, number, doctor).catch((error) => this.logger.warn(`Jonli navbat xabarlari: ${error instanceof Error ? error.message : error}`));
 
     // Holatni saqlash: hozirgi raqam = chaqirilgan raqam, "Keyingi" shundan davom etadi.
     const st = await this.readState(doctorId, day);
@@ -234,9 +222,132 @@ export class QueueCallService {
       queueNumber: number,
       appointmentId: appointment?.id ?? null,
       patientName: fullName ? shortName(fullName) : null,
-      sent: { group, patient, groupLinked: !!doctor.queueGroupChatId, hasPatient: !!appointment },
+      sent: { group, recipients: recipients.length, groupLinked: !!doctor.queueGroupChatId, hasPatient: !!appointment },
       state: await this.state(doctorId),
     };
+  }
+
+  // ─── Jonli navbat kuzatuvchilari ───────────────────
+
+  private subsKey(doctorId: string, day: string) {
+    return `bees:queue-subs:${doctorId}:${day}`;
+  }
+
+  /** Bot orqali kuzatishga yozilish (QR/havola: t.me/<bot>?start=q_<doctorId>). Klinikada qog'oz navbat olganlar uchun ham. */
+  async subscribe(doctorId: string, chatId: string, ticket?: number) {
+    const doctor = await this.prisma.doctor.findFirst({
+      where: { id: doctorId, isActive: true },
+      select: { id: true, firstName: true, lastName: true, room: true, specialty: { select: { nameUz: true } } },
+    });
+    if (!doctor) throw new NotFoundException('Shifokor topilmadi');
+    const day = tashkentNow().key;
+    const key = this.subsKey(doctorId, day);
+    const client = this.redis.getClient();
+    if (ticket !== undefined) {
+      if (!Number.isInteger(ticket) || ticket < 1 || ticket > MAX_QUEUE) throw new BadRequestException(`Raqam 1–${MAX_QUEUE} oralig‘ida bo‘lsin`);
+    } else {
+      // Avval raqam yozgan bo'lsa — saqlanib qoladi
+      ticket = Number(await client.hget(key, chatId)) || 0;
+    }
+    await client.hset(key, chatId, String(ticket));
+    await client.expire(key, 26 * 3600);
+    const st = await this.readState(doctorId, day);
+    return {
+      doctorName: `${doctor.lastName} ${doctor.firstName}`.trim(),
+      specialty: doctor.specialty?.nameUz ?? null,
+      room: doctor.room,
+      current: st.current,
+      ticket: ticket || null,
+      ahead: ticket && ticket > st.current ? ticket - st.current - 1 : null,
+    };
+  }
+
+  async unsubscribe(doctorId: string, chatId: string) {
+    await this.redis.getClient().hdel(this.subsKey(doctorId, tashkentNow().key), chatId);
+    return { success: true };
+  }
+
+  /** Eshikka yopishtirish uchun: havola + QR (SVG). */
+  async followInfo(doctorId: string) {
+    const doctor = await this.doctorInfo(doctorId);
+    const url = this.followUrl(doctorId);
+    const svg = await QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
+    return { url, svg, doctorName: `${doctor.lastName} ${doctor.firstName}`.trim(), room: doctor.room };
+  }
+
+  followUrl(doctorId: string) {
+    const bot = (process.env.TELEGRAM_BOT_USERNAME || 'BeesUz_bot').replace(/^@/, '');
+    return `https://t.me/${bot}?start=q_${doctorId}`;
+  }
+
+  /**
+   * Kimga yuboriladi: bugun shu shifokorga yozilgan, hali qabuldan o'tmagan hamma bemor
+   * (bot, ilova, klinika, qo'lda qo'shilgan — farqi yo'q; Telegram hisobi telefon bo'yicha ham topiladi)
+   * + bot orqali kuzatishga yozilganlar.
+   */
+  private async liveRecipients(
+    doctorId: string,
+    day: string,
+    list: Array<{ id: string; status: string; patientPhone: string | null; user: { telegramId: bigint | null } | null }>,
+    numbers: Map<string, number>,
+  ) {
+    const byChat = new Map<string, number | null>();
+    const waiting = list.filter((a) => ['PENDING', 'ACCEPTED'].includes(a.status));
+    const phones = new Map<string, string>();
+    for (const a of waiting) {
+      const tg = a.user?.telegramId;
+      if (tg) byChat.set(tg.toString(), numbers.get(a.id) ?? null);
+      else {
+        const local = (a.patientPhone || '').replace(/\D/g, '').slice(-9);
+        if (local.length === 9) phones.set(local, a.id);
+      }
+    }
+    if (phones.size) {
+      const users = await this.prisma.user.findMany({
+        where: { telegramId: { not: null }, OR: [...phones.keys()].map((p) => ({ phone: { endsWith: p } })) },
+        select: { phone: true, telegramId: true },
+      });
+      for (const u of users) {
+        const apptId = phones.get(u.phone.replace(/\D/g, '').slice(-9));
+        if (apptId && u.telegramId && !byChat.has(u.telegramId.toString())) byChat.set(u.telegramId.toString(), numbers.get(apptId) ?? null);
+      }
+    }
+    const subs = await this.redis.getClient().hgetall(this.subsKey(doctorId, day));
+    for (const [chatId, raw] of Object.entries(subs)) {
+      const ticket = Number(raw) || null;
+      if (!byChat.has(chatId) || (byChat.get(chatId) == null && ticket)) byChat.set(chatId, ticket);
+    }
+    return [...byChat.entries()].map(([chatId, ticket]) => ({ chatId, ticket }));
+  }
+
+  private async broadcast(
+    recipients: Array<{ chatId: string; ticket: number | null }>,
+    number: number,
+    doctor: { firstName: string; lastName: string; room: string | null },
+  ) {
+    const name = escapeHtml(`${doctor.lastName} ${doctor.firstName}`.trim());
+    const room = doctor.room ? ` (${escapeHtml(doctor.room)}-xona)` : '';
+    const head = `📢 <b>Jonli navbat</b> — ${name}${room}\n\nHozir qabulda: <b>№${number}</b>`;
+    for (const r of recipients) {
+      let text = head;
+      let silent = true;
+      if (r.ticket) {
+        if (r.ticket === number) {
+          text = `🔔 <b>Navbatingiz keldi! №${number}</b>\n\n${name}${room} xonasiga kiring.`;
+          silent = false;
+        } else if (r.ticket > number) {
+          const ahead = r.ticket - number - 1;
+          text += `\nSizning navbatingiz: <b>№${r.ticket}</b> — oldingizda ${ahead} ta navbat.`;
+          if (ahead <= 2) {
+            text += '\n⏳ Tez orada sizning navbatingiz — xona oldida bo‘ling.';
+            silent = false;
+          }
+        }
+      }
+      const result = await sendTelegramMessage(r.chatId, text, { silent });
+      if (!result.ok) this.logger.debug?.(`Jonli navbat xabari ${r.chatId}: ${result.error}`);
+      await new Promise((resolve) => setTimeout(resolve, 40)); // Telegram limiti: ~30 xabar/soniya
+    }
   }
 
   // ─── Yordamchilar ──────────────────────────────────

@@ -5,7 +5,9 @@ import { APPOINTMENTS_WIDGET, BOOKING_WIDGET, DIAGNOSES_WIDGET, TRACKER_WIDGET, 
 
 /** Suhbat holati (har bir chat uchun, xotirada). */
 interface Session {
-  step?: 'phone' | 'menu' | 'real_name' | 'patient_name';
+  step?: 'phone' | 'menu' | 'real_name' | 'patient_name' | 'queue_ticket';
+  /** Jonli navbatini kuzatayotgan shifokor */
+  queueDoctorId?: string;
   patientName?: string;
   lang?: Language;
   registered?: boolean;
@@ -600,6 +602,28 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
     // Guruhlarda ro'yxatdan o'tish menyusi chiqmasin.
     if (ctx.chat.type !== 'private') return;
 
+    // Jonli navbat: shifokor xonasi oldidagi QR / havola — t.me/<bot>?start=q_<doctorId>
+    if (payload?.startsWith('q_')) {
+      const doctorId = payload.slice(2);
+      try {
+        const info = await api.followQueue(doctorId, chatId);
+        const s = session(chatId);
+        s.queueDoctorId = doctorId;
+        s.step = 'queue_ticket';
+        const room = info.room ? ` (${info.room}-xona)` : '';
+        await ctx.reply(
+          `📢 Jonli navbat — ${info.doctorName}${room}\n\n` +
+            (info.current ? `Hozir qabulda: №${info.current}` : 'Qabul hali boshlanmadi') +
+            '\n\nQo‘lingizdagi navbat raqamini yozing (masalan: 15) — navbatingiz yaqinlashganda ogohlantiraman.' +
+            '\nBugun har bir chaqiruvda xabar keladi. To‘xtatish: /stop',
+        );
+      } catch (err) {
+        log.error('Queue follow error', err);
+        await ctx.reply('Shifokor topilmadi yoki havola noto‘g‘ri.');
+      }
+      return;
+    }
+
     // Klinika CRM kabinetini Telegramga bog'lash: t.me/<bot>?start=crm_<linkId>
     if (payload?.startsWith('crm_')) {
       const result = await api.linkCrm(payload.slice(4), chatId, ctx.from?.id || chatId).catch(() => 'expired' as const);
@@ -684,6 +708,38 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
 
   bot.on('text', async (ctx) => {
     const s = session(chatOf(ctx));
+    // Jonli navbat: raqam kiritish va /stop
+    if (s.queueDoctorId) {
+      const text = ctx.message.text.trim();
+      if (/^\/stop(@\w+)?$/i.test(text)) {
+        await api.unfollowQueue(s.queueDoctorId, chatOf(ctx)).catch(() => undefined);
+        s.queueDoctorId = undefined;
+        if (s.step === 'queue_ticket') s.step = undefined;
+        await ctx.reply('Jonli navbat xabarlari to‘xtatildi.');
+        return;
+      }
+      if (s.step === 'queue_ticket') {
+        const ticket = Number(text.replace(/[^\d]/g, ''));
+        if (!/^№?\s*\d{1,3}$/.test(text) || ticket < 1 || ticket > 100) {
+          await ctx.reply('Navbat raqamini son bilan yozing (1–100), masalan: 15. To‘xtatish: /stop');
+          return;
+        }
+        try {
+          const info = await api.followQueue(s.queueDoctorId, chatOf(ctx), ticket);
+          s.step = undefined;
+          const tail = info.current
+            ? info.ahead != null
+              ? `Hozir №${info.current} qabulda, oldingizda ${info.ahead} ta navbat.`
+              : `Hozir №${info.current} qabulda.`
+            : 'Qabul boshlanganda xabar beraman.';
+          await ctx.reply(`✅ Navbatingiz: №${ticket}\n${tail}\n\nNavbatingiz yaqinlashganda ogohlantiraman. To‘xtatish: /stop`);
+        } catch (err) {
+          log.error('Queue ticket error', err);
+          await ctx.reply(t(s.lang, 'error'));
+        }
+        return;
+      }
+    }
     if (s.step === 'real_name') {
       const fullName = ctx.message.text.trim().replace(/\s+/g, ' ');
       const parts = fullName.split(' ');

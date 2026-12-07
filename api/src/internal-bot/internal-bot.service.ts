@@ -8,7 +8,7 @@ import { BillingService, CLICK_HOLD_MINUTES, tashkentNow, toMinutes } from '../b
 import { ClickService } from '../billing/click.service';
 import { SettingsService } from '../billing/settings.service';
 import { WalletService } from '../billing/wallet.service';
-import { QUEUE_LINK_PENDING_PREFIX, QUEUE_LINK_PREFIX } from '../doctor-panel/queue-call.service';
+import { QUEUE_LINK_PENDING_PREFIX, QUEUE_LINK_PREFIX, QueueCallService } from '../doctor-panel/queue-call.service';
 import { BotCreateAppointmentDto, BotCrmLinkDto, BotQueueGroupLinkDto, BotRealNameDto, BotRegisterUserDto, isDate, isTelegramId } from './internal-bot.dto';
 
 const doctorPublic = {
@@ -38,6 +38,7 @@ export class InternalBotService {
     private readonly click: ClickService,
     private readonly settings: SettingsService,
     private readonly wallet: WalletService,
+    private readonly queue: QueueCallService,
   ) {}
 
   private tg(telegramId: string): bigint {
@@ -363,5 +364,15 @@ export class InternalBotService {
       select: { firstName: true, lastName: true },
     });
     return { status: 'linked', doctorName: `${doctor.lastName} ${doctor.firstName}`.trim() };
+  }
+
+  // ─── Jonli navbat (bot orqali kuzatish) ────────────
+
+  followQueue(doctorId: string, chatId: string, ticket?: number) {
+    return this.queue.subscribe(doctorId, chatId, ticket);
+  }
+
+  unfollowQueue(doctorId: string, chatId: string) {
+    return this.queue.unsubscribe(doctorId, chatId);
   }
 }

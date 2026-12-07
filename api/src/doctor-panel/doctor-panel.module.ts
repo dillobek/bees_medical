@@ -8,6 +8,6 @@ import { QueueCallService } from './queue-call.service';
 @Module({
   controllers: [DoctorExtrasController, DoctorPanelController],
   providers: [DoctorPanelService, DoctorExtrasService, QueueCallService],
-  exports: [DoctorPanelService],
+  exports: [DoctorPanelService, QueueCallService],
 })
 export class DoctorPanelModule {}
