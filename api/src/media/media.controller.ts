@@ -16,10 +16,11 @@ export class MediaController {
   @Public()
   @Get(':kind/:file')
   get(@Param('kind') kind: string, @Param('file') file: string, @Res() res: Response) {
-    if (!['doctor', 'support', 'docs'].includes(kind)) return res.status(404).json({ statusCode: 404, message: 'Fayl topilmadi' });
+    if (!['doctor', 'support', 'docs', 'tv'].includes(kind)) return res.status(404).json({ statusCode: 404, message: 'Fayl topilmadi' });
     const abs = this.media.resolve(`${kind}/${file}`);
     res.setHeader('Content-Type', this.media.mimeOf(abs));
-    res.setHeader('Cache-Control', 'private, max-age=86400');
+    // TV reklamalari o'zgarmaydi (nomi tasodifiy UUID) — televizor brauzeri uzoq saqlab qo'ysin
+    res.setHeader('Cache-Control', kind === 'tv' ? 'public, max-age=2592000, immutable' : 'private, max-age=86400');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     return res.sendFile(abs);
   }

@@ -10,7 +10,7 @@ export interface UploadedFileLike {
   size?: number;
 }
 
-export type MediaKind = 'chat' | 'support' | 'doctor' | 'docs';
+export type MediaKind = 'chat' | 'support' | 'doctor' | 'docs' | 'tv';
 export type MediaAllow = 'image' | 'image-audio' | 'document';
 
 export interface SavedMedia {
@@ -23,6 +23,8 @@ export interface SavedMedia {
 }
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+/** TV reklamalari (video) uchun — nginx client_max_body_size 25m dan kichik. */
+export const MAX_TV_UPLOAD_BYTES = 24 * 1024 * 1024;
 
 /** Fayl turini ichidagi baytlardan aniqlaydi (brauzer yuborgan mimetype ga ishonmaymiz). */
 function sniff(buf: Buffer): { mime: string; ext: string; type: 'IMAGE' | 'AUDIO' | 'FILE' } | null {
@@ -76,11 +78,41 @@ export class MediaService {
     };
   }
 
+  /** TV reklamasi: JPG/PNG/WEBP rasm yoki MP4/WEBM video (24 MB gacha). */
+  async saveTvAd(file: UploadedFileLike | undefined): Promise<{ url: string; mediaType: 'IMAGE' | 'VIDEO' }> {
+    if (!file?.buffer?.length) throw new BadRequestException('Fayl yuborilmadi');
+    if (file.buffer.length > MAX_TV_UPLOAD_BYTES) throw new BadRequestException('Fayl hajmi 24 MB dan oshmasligi kerak');
+    const buf = file.buffer;
+    const hex = buf.subarray(0, 12).toString('hex');
+    const ascii = buf.subarray(0, 12).toString('latin1');
+    let found: { ext: string; type: 'IMAGE' | 'VIDEO' } | null = null;
+    if (hex.startsWith('ffd8ff')) found = { ext: 'jpg', type: 'IMAGE' };
+    else if (hex.startsWith('89504e470d0a1a0a')) found = { ext: 'png', type: 'IMAGE' };
+    else if (ascii.startsWith('RIFF') && ascii.slice(8, 12) === 'WEBP') found = { ext: 'webp', type: 'IMAGE' };
+    else if (ascii.slice(4, 8) === 'ftyp') found = { ext: 'mp4', type: 'VIDEO' };
+    else if (hex.startsWith('1a45dfa3')) found = { ext: 'webm', type: 'VIDEO' };
+    if (!found) throw new BadRequestException('Faqat JPG, PNG, WEBP rasm yoki MP4, WEBM video yuklash mumkin');
+    const name = `${randomUUID()}.${found.ext}`;
+    const dir = path.join(this.root, 'tv');
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, name), buf, { mode: 0o640 });
+    return { url: `/api/media/tv/${name}`, mediaType: found.type };
+  }
+
+  /** Faylni o'chiradi (topilmasa — jim). */
+  async remove(url: string | null | undefined) {
+    try {
+      await fs.unlink(this.resolve(url));
+    } catch {
+      /* allaqachon yo'q */
+    }
+  }
+
   /** relPath yoki /api/media/... URL dan diskdagi xavfsiz to'liq yo'l. */
   resolve(relOrUrl: string | null | undefined) {
     if (!relOrUrl) throw new NotFoundException('Fayl topilmadi');
     const rel = relOrUrl.replace(/^\/?api\/media\//, '').replace(/^\/+/, '');
-    if (!/^(chat|support|doctor|docs)\/[0-9a-f-]{36}\.(jpg|png|webp|pdf|webm|ogg|mp3|m4a)$/.test(rel)) throw new NotFoundException('Fayl topilmadi');
+    if (!/^(chat|support|doctor|docs|tv)\/[0-9a-f-]{36}\.(jpg|png|webp|pdf|webm|ogg|mp3|m4a|mp4)$/.test(rel)) throw new NotFoundException('Fayl topilmadi');
     const abs = path.join(this.root, rel);
     if (!abs.startsWith(this.root + path.sep) || !existsSync(abs)) throw new NotFoundException('Fayl topilmadi');
     return abs;
@@ -88,8 +120,9 @@ export class MediaService {
 
   mimeOf(abs: string) {
     const ext = path.extname(abs).slice(1);
+    if (abs.includes(`${path.sep}tv${path.sep}`) && ext === 'webm') return 'video/webm';
     return (
-      { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', pdf: 'application/pdf', webm: 'audio/webm', ogg: 'audio/ogg', mp3: 'audio/mpeg', m4a: 'audio/mp4' } as Record<string, string>
+      { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', pdf: 'application/pdf', webm: 'audio/webm', ogg: 'audio/ogg', mp3: 'audio/mpeg', m4a: 'audio/mp4', mp4: 'video/mp4' } as Record<string, string>
     )[ext] || 'application/octet-stream';
   }
 }

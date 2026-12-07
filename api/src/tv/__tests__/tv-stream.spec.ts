@@ -16,7 +16,7 @@ describe('TV SSE oqimi', () => {
     const tv = {
       doctorBoard: jest.fn(async (t: string) => {
         if (t !== token) throw new Error('not found');
-        return { doctorId: 'd1', board: { kind: 'doctor', current } };
+        return { doctorId: 'd1', clinicId: 'c1', board: { kind: 'doctor', current } };
       }),
     };
     const moduleRef = await Test.createTestingModule({
@@ -62,5 +62,35 @@ describe('TV SSE oqimi', () => {
     expect(received[0]).toBe('snapshot:{"kind":"doctor","current":4}');
     expect(received[1]).toBe('call:{"number":5,"board":{"kind":"doctor","current":5}}');
     expect(received).toHaveLength(2);
+  });
+
+  it('reklama o‘zgarsa (refresh) shu klinikadagi TV yangi snapshot oladi, boshqa klinika — yo‘q', async () => {
+    const port = (app.getHttpServer().address() as AddressInfo).port;
+    const names: string[] = [];
+    await new Promise<void>((resolve, reject) => {
+      const req = http.get(`http://127.0.0.1:${port}/tv/d/${token}/stream`, (res) => {
+        let buf = '';
+        res.on('data', (chunk) => {
+          buf += chunk.toString();
+          const parts = buf.split('\n\n');
+          buf = parts.pop() || '';
+          for (const p of parts) {
+            const name = /event: (\w+)/.exec(p)?.[1];
+            if (!name) continue;
+            names.push(name);
+            if (names.length === 1) {
+              events.emit({ type: 'refresh', clinicId: 'other', number: null });
+              events.emit({ type: 'refresh', clinicId: 'c1', number: null });
+            } else {
+              req.destroy();
+              resolve();
+            }
+          }
+        });
+      });
+      req.on('error', (e: any) => (e.code === 'ECONNRESET' ? resolve() : reject(e)));
+      setTimeout(() => reject(new Error('timeout')), 4000);
+    });
+    expect(names).toEqual(['snapshot', 'snapshot']);
   });
 });

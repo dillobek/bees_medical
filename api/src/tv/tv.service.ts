@@ -4,6 +4,8 @@ import * as QRCode from 'qrcode';
 import { PrismaService } from '../common/prisma.service';
 import { RedisService } from '../common/redis.service';
 import { MAX_QUEUE, QueueCallService } from '../doctor-panel/queue-call.service';
+import { QueueEventsService } from '../doctor-panel/queue-events.service';
+import { MediaService, UploadedFileLike } from '../media/media.service';
 
 const PAIR_TTL = 10 * 60; // televizordagi kod 10 daqiqa amal qiladi
 const PAIR_PREFIX = 'bees:tv-pair:';
@@ -32,7 +34,82 @@ export class TvService {
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
     private readonly queue: QueueCallService,
+    private readonly media: MediaService,
+    private readonly events: QueueEventsService,
   ) {}
+
+  // ─── Reklamalar (klinika TV lari uchun) ─────────────
+
+  private static readonly MAX_ADS = 30;
+
+  /** Ekranga beriladigan faol reklamalar ro'yxati. */
+  async activeAds(clinicId: string | null | undefined) {
+    if (!clinicId) return [];
+    const ads = await this.prisma.tvAd.findMany({
+      where: { clinicId, isActive: true },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      select: { id: true, mediaUrl: true, mediaType: true, durationSec: true },
+    });
+    return ads.map((a) => ({
+      id: a.id.slice(0, 8),
+      url: a.mediaUrl,
+      type: a.mediaType === 'VIDEO' ? ('video' as const) : ('image' as const),
+      duration: Math.min(Math.max(a.durationSec, 3), 120),
+    }));
+  }
+
+  listAds(clinicId: string) {
+    return this.prisma.tvAd.findMany({ where: { clinicId }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] });
+  }
+
+  async addAd(clinicId: string, file: UploadedFileLike | undefined, body: { title?: string; durationSec?: number }) {
+    const count = await this.prisma.tvAd.count({ where: { clinicId } });
+    if (count >= TvService.MAX_ADS) throw new BadRequestException(`Ko‘pi bilan ${TvService.MAX_ADS} ta reklama qo‘shish mumkin`);
+    const saved = await this.media.saveTvAd(file);
+    const last = await this.prisma.tvAd.findFirst({ where: { clinicId }, orderBy: { sortOrder: 'desc' }, select: { sortOrder: true } });
+    const ad = await this.prisma.tvAd.create({
+      data: {
+        clinicId,
+        title: body.title?.trim().slice(0, 120) || null,
+        mediaUrl: saved.url,
+        mediaType: saved.mediaType,
+        durationSec: clampDuration(body.durationSec),
+        sortOrder: (last?.sortOrder ?? 0) + 1,
+      },
+    });
+    this.refreshClinic(clinicId);
+    return ad;
+  }
+
+  async updateAd(clinicId: string, id: string, body: { title?: string; durationSec?: number; isActive?: boolean; sortOrder?: number }) {
+    const ad = await this.prisma.tvAd.findFirst({ where: { id, clinicId } });
+    if (!ad) throw new NotFoundException('Reklama topilmadi');
+    const updated = await this.prisma.tvAd.update({
+      where: { id },
+      data: {
+        title: body.title === undefined ? undefined : body.title.trim().slice(0, 120) || null,
+        durationSec: body.durationSec === undefined ? undefined : clampDuration(body.durationSec),
+        isActive: body.isActive,
+        sortOrder: body.sortOrder,
+      },
+    });
+    this.refreshClinic(clinicId);
+    return updated;
+  }
+
+  async deleteAd(clinicId: string, id: string) {
+    const ad = await this.prisma.tvAd.findFirst({ where: { id, clinicId } });
+    if (!ad) throw new NotFoundException('Reklama topilmadi');
+    await this.prisma.tvAd.delete({ where: { id } });
+    await this.media.remove(ad.mediaUrl);
+    this.refreshClinic(clinicId);
+    return { success: true };
+  }
+
+  /** Klinikaning barcha TV ekranlari (zal + shifokor eshiklari) yangi ma'lumotni olsin. */
+  private refreshClinic(clinicId: string) {
+    this.events.emit({ type: 'refresh', clinicId, number: null });
+  }
 
   // ─── Juftlash (televizorda 6 xonali kod) ─────────────
 
@@ -153,6 +230,7 @@ export class TvService {
       where: { tvToken: token, isActive: true },
       select: {
         id: true,
+        clinicId: true,
         firstName: true,
         lastName: true,
         room: true,
@@ -168,6 +246,7 @@ export class TvService {
     for (let n = current + 1; n <= MAX_QUEUE && next.length < 3; n++) next.push(n);
     return {
       doctorId: doctor.id,
+      clinicId: doctor.clinicId,
       board: {
         kind: 'doctor' as const,
         clinic: { name: doctor.clinic?.nameUz ?? "Bee's Medical", logoUrl: doctor.clinic?.logoUrl ?? null },
@@ -180,6 +259,7 @@ export class TvService {
         current,
         next,
         followQr: await this.qrSvg(followUrl),
+        ads: await this.activeAds(doctor.clinicId),
         serverTime: new Date().toISOString(),
       },
     };
@@ -215,6 +295,7 @@ export class TvService {
         kind: 'clinic' as const,
         clinic: { name: clinic.nameUz, logoUrl: clinic.logoUrl },
         doctors: rows,
+        ads: await this.activeAds(clinic.id),
         serverTime: new Date().toISOString(),
       },
     };
@@ -225,4 +306,10 @@ export class TvService {
     const d = await this.prisma.doctor.findUnique({ where: { id: doctorId }, select: { firstName: true, lastName: true, room: true } });
     return d ? { key: doctorId.slice(0, 8), name: `${d.lastName} ${d.firstName}`.trim(), room: d.room } : null;
   }
+}
+
+function clampDuration(value: unknown): number {
+  const n = Math.round(Number(value));
+  if (!Number.isFinite(n) || n <= 0) return 10;
+  return Math.min(Math.max(n, 3), 120);
 }

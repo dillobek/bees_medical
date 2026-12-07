@@ -2,9 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { Subject } from 'rxjs';
 
 export interface QueueEvent {
-  type: 'call' | 'reset';
-  doctorId: string;
-  /** Chaqirilgan raqam (reset bo'lsa null) */
+  /** call — raqam chaqirildi, reset — tartib tozalandi, refresh — ekran ma'lumoti o'zgardi (masalan, reklamalar) */
+  type: 'call' | 'reset' | 'refresh';
+  doctorId?: string;
+  /** refresh hodisasi butun klinika ekranlari uchun */
+  clinicId?: string;
+  /** Chaqirilgan raqam (reset/refresh bo'lsa null) */
   number: number | null;
 }
 

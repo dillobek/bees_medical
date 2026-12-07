@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import './tv.css';
 
 export const metadata: Metadata = {
-  title: "Bee's Medical — navbat ekrani",
+  title: 'Navbat ekrani',
   robots: { index: false, follow: false },
 };
 

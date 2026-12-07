@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { saveTvPath, savedTvPath, useWakeLock } from './_lib/hooks';
+import { KeepAwake, saveTvPath, savedTvPath } from './_lib/hooks';
 import { Backdrop, TopBar } from './_lib/ui';
 
 type Pair = { code: string; secret: string; expiresIn: number };
@@ -13,7 +13,6 @@ type Pair = { code: string; secret: string; expiresIn: number };
 export default function TvPairPage() {
   const [pair, setPair] = useState<Pair | null>(null);
   const [error, setError] = useState('');
-  useWakeLock();
 
   useEffect(() => {
     const saved = savedTvPath();
@@ -71,7 +70,7 @@ export default function TvPairPage() {
     <>
       <Backdrop />
       <div className="tv-layer">
-        <TopBar name="Bee's Medical TV" />
+        <TopBar />
         <section className="tv-pair">
           <div>
             <h1>Televizorni ulang</h1>
@@ -89,6 +88,7 @@ export default function TvPairPage() {
           </div>
         </section>
       </div>
+      <KeepAwake />
     </>
   );
 }

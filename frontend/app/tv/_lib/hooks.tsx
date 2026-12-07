@@ -93,15 +93,24 @@ export function useBoardStream<B, E extends { board: B }>(
   return { board, status };
 }
 
-/** Ekran o'chib qolmasin (Wake Lock), sahifa qayta ko'rinsa yana so'raladi. */
+/**
+ * Ekran o'chib qolmasin:
+ *  1) Wake Lock API (zamonaviy brauzerlar) — sahifa qayta ko'rinsa yana so'raladi;
+ *  2) zaxira: Wake Lock yo'q/rad etilsa — ko'rinmas kichik video tsiklda o'ynaydi
+ *     (ko'p TV brauzerlari video o'ynayotganda uxlamaydi).
+ * Diqqat: televizorning o'z "uyqu taymeri" / "avto o'chish" sozlamasini bu to'xtata olmaydi.
+ */
 export function useWakeLock() {
+  const [fallback, setFallback] = useState(false);
   useEffect(() => {
     let lock: any = null;
     const request = async () => {
       try {
-        lock = await (navigator as any).wakeLock?.request('screen');
+        const api = (navigator as any).wakeLock;
+        if (!api) throw new Error('unsupported');
+        lock = await api.request('screen');
       } catch {
-        /* qo'llab-quvvatlanmaydi */
+        setFallback(true);
       }
     };
     const onVisible = () => document.visibilityState === 'visible' && request();
@@ -112,6 +121,14 @@ export function useWakeLock() {
       lock?.release?.().catch(() => undefined);
     };
   }, []);
+  return fallback;
+}
+
+/** Ekranni uyg'oq ushlaydi (Wake Lock + zaxira video). Har bir TV sahifasida bir marta qo'yiladi. */
+export function KeepAwake() {
+  const fallback = useWakeLock();
+  if (!fallback) return null;
+  return <video className="tv-keepawake" src="/tv/keepawake.mp4" autoPlay muted loop playsInline aria-hidden />;
 }
 
 export function useClock() {

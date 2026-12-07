@@ -17,14 +17,11 @@ export function Backdrop() {
   );
 }
 
-export function TopBar({ name, logoUrl }: { name: string; logoUrl?: string | null }) {
+/** Yuqori panel: faqat soat va sana (logotip/nom ko'rsatilmaydi). */
+export function TopBar() {
   const now = useClock();
   return (
     <header className="tv-top">
-      <div className="tv-brand">
-        {logoUrl ? <img src={logoUrl} alt="" /> : <span className="tv-brand__dot">🐝</span>}
-        {name}
-      </div>
       <div className="tv-clock">
         <b>{formatClock(now)}</b>
         <span>{formatDate(now)}</span>

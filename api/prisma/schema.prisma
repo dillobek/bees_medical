@@ -41,6 +41,7 @@ model Clinic {
   botAccessEnabled           Boolean                      @default(false)
   logoUrl                    String?
   tvToken                    String?                      @unique
+  tvAds                      TvAd[]
   websiteUrl                 String?
   botWebappSettings          Json?
   clinic_bot_users           clinic_bot_users[]
@@ -1296,4 +1297,23 @@ model AppSetting {
   updatedAt DateTime @updatedAt
 
   @@map("app_settings")
+}
+
+/// Klinika TV ekranlarida aylanadigan reklama (rasm yoki video)
+model TvAd {
+  id          String   @id @default(uuid())
+  clinicId    String
+  clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  title       String?
+  mediaUrl    String
+  /// IMAGE | VIDEO
+  mediaType   String
+  /// Rasm necha soniya ko'rsatiladi (video oxirigacha o'ynaydi)
+  durationSec Int      @default(10)
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  @@index([clinicId, isActive, sortOrder])
+  @@map("tv_ads")
 }

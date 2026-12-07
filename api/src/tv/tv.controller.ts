@@ -1,6 +1,9 @@
-import { BadRequestException, Body, Controller, Get, Logger, Param, Post, Query, Req, Res } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Logger, Param, Patch, Post, Query, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { Type } from 'class-transformer';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { IsOptional, IsString, Matches } from 'class-validator';
+import { IsBoolean, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { MAX_TV_UPLOAD_BYTES } from '../media/media.service';
 import type { Request, Response } from 'express';
 import type { Subscription } from 'rxjs';
 import { Actor, CLINIC_MANAGER_ROLES, CurrentActor, Public, RateLimit, Roles, assertSelfDoctor } from '../common/security';
@@ -15,6 +18,15 @@ export class TvPairDto {
   @IsString()
   clinicId?: string;
 }
+
+export class TvAdUpdateDto {
+  @IsOptional() @IsString() @MaxLength(120) title?: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(3) @Max(120) durationSec?: number;
+  @IsOptional() @IsBoolean() isActive?: boolean;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(10_000) sortOrder?: number;
+}
+
+const tvFile = FileInterceptor('file', { limits: { fileSize: MAX_TV_UPLOAD_BYTES, files: 1 } });
 
 const HEARTBEAT_MS = 20_000;
 /** Ulanish 10 daqiqadan keyin yopiladi — televizor o'zi qayta ulanadi (osilib qolgan ulanishlar to'planmasin). */
@@ -64,10 +76,11 @@ export class TvController {
   async doctorStream(@Param('token') token: string, @Req() req: Request, @Res() res: Response) {
     const first = await this.tv.doctorBoard(token);
     this.openStream(req, res, first.board, (event, send) => {
-      if (event.doctorId !== first.doctorId) return;
+      const mine = event.doctorId === first.doctorId || (event.type === 'refresh' && !!event.clinicId && event.clinicId === first.clinicId);
+      if (!mine) return;
       void this.tv
         .doctorBoard(token)
-        .then(({ board }) => send(event.type, { number: event.number, board }))
+        .then(({ board }) => (event.type === 'refresh' ? send('snapshot', board) : send(event.type, { number: event.number, board })))
         .catch(() => res.end());
     });
   }
@@ -79,8 +92,17 @@ export class TvController {
     const first = await this.tv.clinicBoard(token);
     let doctorIds = new Set(first.doctorIds);
     this.openStream(req, res, first.board, (event, send) => {
-      if (!doctorIds.has(event.doctorId)) return;
-      void Promise.all([this.tv.clinicBoard(token), this.tv.doctorBrief(event.doctorId)])
+      if (event.type === 'refresh') {
+        if (event.clinicId !== first.clinicId) return;
+        void this.tv
+          .clinicBoard(token)
+          .then((fresh) => send('snapshot', fresh.board))
+          .catch(() => res.end());
+        return;
+      }
+      if (!event.doctorId || !doctorIds.has(event.doctorId)) return;
+      const doctorId = event.doctorId;
+      void Promise.all([this.tv.clinicBoard(token), this.tv.doctorBrief(doctorId)])
         .then(([fresh, doctor]) => {
           doctorIds = new Set(fresh.doctorIds);
           send(event.type, { number: event.number, doctor, board: fresh.board });
@@ -160,6 +182,35 @@ export class ClinicTvController {
   @Post('pair')
   pair(@CurrentActor() actor: Actor, @Body() dto: TvPairDto) {
     return this.tv.pairClinic(this.clinicOf(actor, dto.clinicId), dto.code);
+  }
+
+  // ─── Reklamalar ───
+
+  @Get('ads')
+  ads(@CurrentActor() actor: Actor, @Query('clinicId') clinicId?: string) {
+    return this.tv.listAds(this.clinicOf(actor, clinicId));
+  }
+
+  @RateLimit({ limit: 30, windowSec: 600, bucket: 'tv-ad-upload' })
+  @Post('ads')
+  @UseInterceptors(tvFile)
+  @ApiOperation({ summary: 'Reklama yuklash (rasm yoki video, 24 MB gacha)' })
+  addAd(@CurrentActor() actor: Actor, @UploadedFile() file: any, @Body() body: Record<string, unknown>) {
+    const clinicId = this.clinicOf(actor, typeof body.clinicId === 'string' ? body.clinicId : undefined);
+    return this.tv.addAd(clinicId, file, {
+      title: typeof body.title === 'string' ? body.title : undefined,
+      durationSec: body.durationSec === undefined ? undefined : Number(body.durationSec),
+    });
+  }
+
+  @Patch('ads/:id')
+  updateAd(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() dto: TvAdUpdateDto, @Query('clinicId') clinicId?: string) {
+    return this.tv.updateAd(this.clinicOf(actor, clinicId), id, dto);
+  }
+
+  @Delete('ads/:id')
+  deleteAd(@CurrentActor() actor: Actor, @Param('id') id: string, @Query('clinicId') clinicId?: string) {
+    return this.tv.deleteAd(this.clinicOf(actor, clinicId), id);
   }
 
   @Post('reset')

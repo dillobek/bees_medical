@@ -396,3 +396,13 @@ export default api;
 export const getClinicTv = () => api.get('/admin/clinic-tv');
 export const pairClinicTv = (code: string) => api.post('/admin/clinic-tv/pair', { code });
 export const resetClinicTv = () => api.post('/admin/clinic-tv/reset', {});
+// TV reklamalari (klinikaning barcha ekranlarida aylanadi)
+export const getClinicTvAds = () => api.get('/admin/clinic-tv/ads');
+export const uploadClinicTvAd = (form: FormData, onProgress?: (percent: number) => void) =>
+  api.post('/admin/clinic-tv/ads', form, {
+    timeout: 10 * 60_000,
+    onUploadProgress: (e) => onProgress?.(e.total ? Math.round((e.loaded / e.total) * 100) : 0),
+  });
+export const updateClinicTvAd = (id: string, data: { title?: string; durationSec?: number; isActive?: boolean; sortOrder?: number }) =>
+  api.patch(`/admin/clinic-tv/ads/${id}`, data);
+export const deleteClinicTvAd = (id: string) => api.delete(`/admin/clinic-tv/ads/${id}`);

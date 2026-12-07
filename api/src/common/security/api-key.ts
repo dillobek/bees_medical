@@ -38,7 +38,7 @@ export const SkipApiKey = () => SetMetadata(SKIP_API_KEY, true);
 export const API_CLIENT_SCOPES: Record<ApiClient, { allow?: string[]; deny?: string[] }> = {
   // bees.uz ochiq sayti: lead-formalar va Click imzo bilan himoyalangan callbacklar.
   // tv.bees.uz ham shu ilovada: TV ekranlari (token bilan) va shifokor rasmlari.
-  frontend: { allow: ['consultations/lead-forms/', 'click/prepare/', 'click/complete/', 'tv/', 'media/doctor/'] },
+  frontend: { allow: ['consultations/lead-forms/', 'click/prepare/', 'click/complete/', 'tv/', 'media/doctor/', 'media/tv/'] },
   // Telegram Mini App: bemor va shifokor endpointlari. Klinika/founder panellari yopiq.
   webapp: { deny: ['internal/', 'admin/', 'nurse-panel/', 'ai-agent/admin'] },
   // Admin, shifokor, hamshira va AI panellari.

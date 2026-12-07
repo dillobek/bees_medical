@@ -1,4 +1,4 @@
-/* Bee's Medical — televizor ekranlari (16:9, masofadan o'qiladigan). O'lchamlar vw/vh da — har qanday TV ga moslashadi. */
+/* Navbat ekranlari (TV) (16:9, masofadan o'qiladigan). O'lchamlar vw/vh da — har qanday TV ga moslashadi. */
 
 .tv-root {
   --tv-bg: #111110;
@@ -61,10 +61,7 @@
   justify-content: space-between;
   padding: 2.6vh 3vw 0;
 }
-.tv-brand { display: flex; align-items: center; gap: 1.1vw; font-size: 1.7vw; font-weight: 700; }
-.tv-brand img { width: 3.4vw; height: 3.4vw; border-radius: 0.9vw; object-fit: cover; background: #fff; }
-.tv-brand__dot { width: 3.4vw; height: 3.4vw; border-radius: 0.9vw; background: var(--tv-honey); display: grid; place-items: center; color: #111; font-size: 1.8vw; }
-.tv-clock { text-align: right; }
+.tv-clock { text-align: right; margin-left: auto; }
 .tv-clock b { display: block; font-size: 3.2vw; font-weight: 800; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
 .tv-clock span { font-size: 1.15vw; color: var(--tv-muted); }
 
@@ -119,6 +116,57 @@
 .tv-follow__qr svg { width: 100%; height: 100%; display: block; }
 .tv-follow__text b { display: block; font-size: 1.55vw; line-height: 1.2; margin-bottom: 0.8vh; }
 .tv-follow__text span { font-size: 1.15vw; color: var(--tv-muted); line-height: 1.35; display: block; }
+
+/* ── Reklamalar bilan: chapda reklama, o'ngda navbat ── */
+.tv-doctor--ads { grid-template-columns: 1.7fr 1fr; gap: 2vw; }
+.tv-ad {
+  position: relative;
+  border-radius: 2.4vw 2.4vw 2.4vw 0.7vw;
+  overflow: hidden;
+  background: #000;
+  border: 1px solid var(--tv-line);
+  min-height: 0;
+}
+.tv-ad__media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; animation: tv-fade 0.8s ease both; }
+@keyframes tv-fade { from { opacity: 0; } to { opacity: 1; } }
+.tv-now--compact { flex: 1; padding: 2.2vh 2vw; justify-content: center; }
+.tv-now--compact .tv-now__label { font-size: 1.3vw; }
+.tv-now--compact .tv-now__label i { width: 0.9vw; height: 0.9vw; }
+.tv-now--compact .tv-now__number { font-size: 11vw; margin: 0.6vh 0 1.2vh -0.3vw; }
+.tv-now--compact .tv-now__idle { font-size: 1.8vw; margin: 1.5vh 0; }
+.tv-now--compact .tv-next { font-size: 1.2vw; gap: 0.7vw; }
+.tv-now--compact .tv-next b { min-width: 4vw; height: 3.6vw; font-size: 1.8vw; border-radius: 0.9vw; padding: 0 0.8vw; }
+.tv-doc--row { flex: 0 0 auto; flex-direction: row; align-items: center; gap: 1.2vw; padding: 2vh 1.6vw; }
+.tv-doc--row .tv-doc__photo, .tv-doc--row .tv-doc__initials { width: 5.2vw; height: 5.2vw; border-radius: 1.2vw; font-size: 2vw; border-width: 0.18vw; }
+.tv-doc--row .tv-doc__name { font-size: 1.5vw; }
+.tv-doc--row .tv-doc__spec { font-size: 1vw; }
+.tv-doc--row .tv-doc__room { margin: 0 0 0 auto; padding: 0.8vh 1vw; font-size: 1vw; }
+.tv-doc--row .tv-doc__room b { font-size: 2vw; }
+.tv-doctor--ads .tv-follow { padding: 2vh 1.6vw; gap: 1.2vw; }
+.tv-doctor--ads .tv-follow__qr { width: 7.5vw; height: 7.5vw; }
+.tv-doctor--ads .tv-follow__text b { font-size: 1.15vw; }
+.tv-doctor--ads .tv-follow__text span { font-size: 0.9vw; }
+
+/* Zal tablosi: reklama paytida pastda hozirgi raqamlar chizig'i */
+.tv-board--ad { gap: 1.6vh; }
+.tv-board--ad .tv-ad { flex: 1; }
+.tv-strip {
+  display: flex;
+  gap: 2.4vw;
+  overflow: hidden;
+  white-space: nowrap;
+  padding: 1.4vh 1.6vw;
+  border-radius: 1.4vw;
+  background: var(--tv-card);
+  border: 1px solid var(--tv-line);
+  font-size: 1.5vw;
+  color: var(--tv-muted);
+}
+.tv-strip span { flex-shrink: 0; }
+.tv-strip b { color: var(--tv-honey); font-weight: 800; margin-left: 0.4vw; }
+
+/* Ekranni uyg'oq ushlovchi ko'rinmas video (Wake Lock yo'q brauzerlar uchun) */
+.tv-keepawake { position: fixed; right: 0; bottom: 0; width: 2px; height: 2px; opacity: 0.01; pointer-events: none; }
 
 /* ── Chaqiruv (to'liq ekran) ── */
 .tv-call {
@@ -216,7 +264,7 @@
 .tv-soundgate {
   position: absolute;
   left: 50%;
-  bottom: 3vh;
+  top: 3vh;
   z-index: 30;
   transform: translateX(-50%);
   display: flex;
@@ -227,12 +275,13 @@
   background: rgba(0, 0, 0, 0.75);
   border: 1px solid var(--tv-line);
   font-size: 1.3vw;
+  white-space: nowrap;
   animation: tv-rise 0.5s both;
 }
 .tv-soundgate__icon { font-size: 1.6vw; }
 .tv-offline {
   position: absolute;
-  top: 2vh;
+  top: 10vh;
   left: 50%;
   z-index: 30;
   transform: translateX(-50%);
