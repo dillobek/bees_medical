@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Clock, Check, X, CheckCircle, XCircle, AlertCircle, Phone, FileText, Pill, Banknote, BellRing, Plus, Trash2, Search, History, UserRound, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Clock, Check, X, CheckCircle, XCircle, AlertCircle, Phone, FileText, Pill, Banknote, BellRing, Megaphone, Plus, Trash2, Search, History, UserRound, ChevronLeft, ChevronRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { formatDayTitle, localDateKey } from '../../../components/panel/ui';
-import { getDoctorAppointments, updateAppointmentStatus, cancelDoctorAppointment, createDoctorPrescription, resolveAppointmentPatient, searchDoctorPatients, getDoctorPatientHistory, attachAppointmentPatient } from '../../../lib/api';
+import { getDoctorAppointments, updateAppointmentStatus, callDoctorAppointment, callNextDoctorAppointment, cancelDoctorAppointment, createDoctorPrescription, resolveAppointmentPatient, searchDoctorPatients, getDoctorPatientHistory, attachAppointmentPatient } from '../../../lib/api';
 
 const emptyMedicine = () => ({ name: '', dosage: '', frequency: '', duration: '' });
 
@@ -17,6 +17,7 @@ export default function AppointmentsTab({ doctor }: AppointmentsTabProps) {
   const [date, setDate] = useState(localDateKey());
   const [loading, setLoading] = useState(false);
   const [updatingId, setUpdatingId] = useState('');
+  const [callingId, setCallingId] = useState('');
   const [lastNewAppointment, setLastNewAppointment] = useState<any>(null);
   const seenAppointmentIdsRef = useRef<Set<string>>(new Set());
   const initializedRef = useRef(false);
@@ -108,6 +109,44 @@ export default function AppointmentsTab({ doctor }: AppointmentsTabProps) {
       toast.error(error?.response?.data?.message || 'Holatni yangilab bo‘lmadi');
     } finally {
       setUpdatingId('');
+    }
+  };
+
+  /* ── Navbatni chaqirish: Telegram guruhga va bemorga xabar ── */
+  const reportCall = (data: any) => {
+    const no = data?.queueNumber ? `№${data.queueNumber}` : 'Navbat';
+    const sent = data?.sent || {};
+    const targets = [sent.group && 'guruhga', sent.patient && 'bemorga'].filter(Boolean);
+    if (targets.length) toast.success(`${no} chaqirildi — ${targets.join(' va ')} xabar yuborildi`);
+    else if (!sent.groupLinked) toast(`${no} chaqirildi. Telegram guruh ulanmagan — Sozlamalar bo‘limidan ulang`, { icon: '⚠️' });
+    else toast(`${no} chaqirildi, lekin Telegram xabari yuborilmadi`, { icon: '⚠️' });
+  };
+
+  const callPatient = async (appId: string) => {
+    if (callingId) return;
+    setCallingId(appId);
+    try {
+      const { data } = await callDoctorAppointment(doctor.id, appId);
+      reportCall(data);
+      await load({ silent: true });
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || 'Navbatni chaqirib bo‘lmadi');
+    } finally {
+      setCallingId('');
+    }
+  };
+
+  const callNext = async () => {
+    if (callingId) return;
+    setCallingId('next');
+    try {
+      const { data } = await callNextDoctorAppointment(doctor.id);
+      reportCall(data);
+      await load({ silent: true });
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || 'Keyingi navbatni chaqirib bo‘lmadi');
+    } finally {
+      setCallingId('');
     }
   };
 
@@ -262,6 +301,16 @@ export default function AppointmentsTab({ doctor }: AppointmentsTabProps) {
         ))}
       </div>
 
+      {isTodaySelected && counts.pending > 0 && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-line bg-white px-4 py-3 sm:flex-row sm:items-center">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-ink-900">Navbatni chaqirish</p>
+            <p className="text-xs text-ink-400">Telegram guruhga va bemorning o‘ziga bot orqali xabar boradi.</p>
+          </div>
+          <button type="button" disabled={!!callingId} onClick={() => void callNext()} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-ink-900 px-4 text-sm font-bold text-white hover:bg-ink-800 disabled:opacity-60"><Megaphone className="h-4 w-4" /> {callingId === 'next' ? 'Chaqirilmoqda…' : 'Keyingi navbat'}</button>
+        </div>
+      )}
+
       {nextUp && (
         <div className="panel-hero flex flex-col gap-3 rounded-2xl px-5 py-4 text-white shadow-[0_14px_30px_-18px_rgba(28,28,28,0.6)] sm:flex-row sm:items-center">
           <div className="min-w-0 flex-1">
@@ -304,6 +353,7 @@ export default function AppointmentsTab({ doctor }: AppointmentsTabProps) {
               <li key={a.id} className={`rounded-2xl border bg-white transition ${a.status === 'ACCEPTED' ? 'border-sky-200 ring-1 ring-sky-100' : 'border-line'} ${done ? 'opacity-90' : ''}`}>
                 <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
                   <div className="flex shrink-0 items-center gap-3 sm:w-[92px] sm:flex-col sm:items-start sm:gap-0">
+                    {a.queueNumber != null && <p className="text-xs font-bold tabular-nums text-primary-600">№{a.queueNumber}</p>}
                     <p className={`text-lg font-bold tabular-nums leading-tight ${done ? 'text-ink-400' : 'text-ink-900'}`}>{a.startTime}</p>
                     <p className="text-xs tabular-nums text-ink-400">{a.endTime ? `${a.endTime} gacha` : ''}</p>
                   </div>
@@ -327,6 +377,7 @@ export default function AppointmentsTab({ doctor }: AppointmentsTabProps) {
                       {a.status === 'PENDING'
                         ? <button disabled={updatingId === a.id} onClick={() => changeStatus(a.id, 'ACCEPTED')} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary-400 px-3.5 text-sm font-semibold hover:bg-primary-500 disabled:opacity-50"><Check className="h-4 w-4" /> {updatingId === a.id ? 'Saqlanmoqda…' : 'Qabul qilish'}</button>
                         : <button onClick={() => openCompleteModal(a)} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-ink-900 px-3.5 text-sm font-semibold text-white hover:bg-ink-800"><CheckCircle className="h-4 w-4" /> Tugatish</button>}
+                      {isTodaySelected && <button type="button" disabled={!!callingId} onClick={() => void callPatient(a.id)} className={`${ghostBtn} text-primary-700 hover:bg-primary-50`} title="Guruhga va bemorga Telegram xabar"><Megaphone className="h-4 w-4" /> {callingId === a.id ? 'Chaqirilmoqda…' : 'Chaqirish'}</button>}
                       <button disabled={!!updatingId} onClick={() => confirm('Bemor kelmaganini tasdiqlaysizmi?') && changeStatus(a.id, 'NO_SHOW')} className={ghostBtn} title="Bemor kelmadi">Kelmadi</button>
                       <button onClick={() => cancel(a.id)} className={`${ghostBtn} hover:bg-red-50 hover:text-red-600`} title="Bekor qilish"><X className="h-4 w-4" /> Bekor</button>
                     </div>

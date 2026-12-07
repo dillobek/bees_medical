@@ -25,6 +25,7 @@ import {
 } from '../common/security';
 import { DoctorScheduleDto, DoctorSettingsDto } from './dto/doctor-settings.dto';
 import { DoctorPanelService } from './doctor-panel.service';
+import { QueueCallService } from './queue-call.service';
 import { CreateManualAppointmentDto } from './dto/create-manual-appointment.dto';
 import { CreateTimeoffDto } from './dto/create-timeoff.dto';
 import { UpdateAppointmentStatusDto } from './dto/update-appointment-status.dto';
@@ -40,7 +41,10 @@ function parseDay(value: string): number {
 @Controller('doctor-panel')
 @Roles('DOCTOR', 'FOUNDER')
 export class DoctorPanelController {
-  constructor(private readonly doctorPanelService: DoctorPanelService) {}
+  constructor(
+    private readonly doctorPanelService: DoctorPanelService,
+    private readonly queueCall: QueueCallService,
+  ) {}
 
   // ─── Auth ───────────────────────────────────────────
 
@@ -131,6 +135,58 @@ export class DoctorPanelController {
   ) {
     assertSelfDoctor(actor, doctorId);
     return this.doctorPanelService.cancelAppointment(doctorId, appointmentId);
+  }
+
+  // ─── Navbatni chaqirish (Telegram guruh + bemorga) ──
+
+  @RateLimit({ limit: 60, windowSec: 60, bucket: 'queue-call' })
+  @Post(':doctorId/appointments/:appointmentId/call')
+  @ApiOperation({ summary: 'Navbatni chaqirish: guruhga va bemorga Telegram xabar' })
+  callAppointment(
+    @Param('doctorId') doctorId: string,
+    @CurrentActor() actor: Actor,
+    @Param('appointmentId') appointmentId: string,
+  ) {
+    assertSelfDoctor(actor, doctorId);
+    return this.queueCall.call(doctorId, appointmentId);
+  }
+
+  @RateLimit({ limit: 60, windowSec: 60, bucket: 'queue-call' })
+  @Post(':doctorId/queue/next')
+  @ApiOperation({ summary: 'Bugungi keyingi kutayotgan navbatni chaqirish' })
+  callNext(@Param('doctorId') doctorId: string, @CurrentActor() actor: Actor) {
+    assertSelfDoctor(actor, doctorId);
+    return this.queueCall.callNext(doctorId);
+  }
+
+  @Get(':doctorId/queue-group')
+  @ApiOperation({ summary: 'Navbat guruhi ulanganmi' })
+  getQueueGroup(@Param('doctorId') doctorId: string, @CurrentActor() actor: Actor) {
+    assertSelfDoctor(actor, doctorId);
+    return this.queueCall.getGroup(doctorId);
+  }
+
+  @RateLimit({ limit: 10, windowSec: 15 * 60, bucket: 'queue-group-link' })
+  @Post(':doctorId/queue-group/link')
+  @ApiOperation({ summary: 'Telegram guruhni ulash uchun bir martalik havola' })
+  linkQueueGroup(@Param('doctorId') doctorId: string, @CurrentActor() actor: Actor) {
+    assertSelfDoctor(actor, doctorId);
+    return this.queueCall.createLink(doctorId);
+  }
+
+  @RateLimit({ limit: 5, windowSec: 60, bucket: 'queue-group-test' })
+  @Post(':doctorId/queue-group/test')
+  @ApiOperation({ summary: 'Guruhga sinov xabari' })
+  testQueueGroup(@Param('doctorId') doctorId: string, @CurrentActor() actor: Actor) {
+    assertSelfDoctor(actor, doctorId);
+    return this.queueCall.testGroup(doctorId);
+  }
+
+  @Delete(':doctorId/queue-group')
+  @ApiOperation({ summary: 'Navbat guruhini uzish' })
+  unlinkQueueGroup(@Param('doctorId') doctorId: string, @CurrentActor() actor: Actor) {
+    assertSelfDoctor(actor, doctorId);
+    return this.queueCall.unlink(doctorId);
   }
 
   // ─── Manual Appointment ─────────────────────────────

@@ -277,6 +277,14 @@ export const updateAppointmentStatus = (doctorId: string, appointmentId: string,
   api.put(`/doctor-panel/${doctorId}/appointments/${appointmentId}/status`, data);
 export const cancelDoctorAppointment = (doctorId: string, appointmentId: string) =>
   api.put(`/doctor-panel/${doctorId}/appointments/${appointmentId}/cancel`);
+// Navbatni chaqirish: Telegram guruhga va bemorga xabar
+export const callDoctorAppointment = (doctorId: string, appointmentId: string) =>
+  api.post(`/doctor-panel/${doctorId}/appointments/${appointmentId}/call`);
+export const callNextDoctorAppointment = (doctorId: string) => api.post(`/doctor-panel/${doctorId}/queue/next`);
+export const getDoctorQueueGroup = (doctorId: string) => api.get(`/doctor-panel/${doctorId}/queue-group`);
+export const createDoctorQueueGroupLink = (doctorId: string) => api.post(`/doctor-panel/${doctorId}/queue-group/link`);
+export const testDoctorQueueGroup = (doctorId: string) => api.post(`/doctor-panel/${doctorId}/queue-group/test`);
+export const unlinkDoctorQueueGroup = (doctorId: string) => api.delete(`/doctor-panel/${doctorId}/queue-group`);
 export const getDoctorConsultations = (doctorId: string) => api.get(`/consultations/doctors/${doctorId}`);
 export const replyDoctorConsultation = (doctorId: string, consultationId: string, message: string) =>
   api.post(`/consultations/doctors/${doctorId}/${consultationId}/messages`, { message });

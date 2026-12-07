@@ -138,6 +138,8 @@ model Doctor {
   followUpPrice                         Int                     @default(0)
   workLocation                          String?
   familyDiscountPercent                 Int                     @default(10)
+  queueGroupChatId                      String?
+  queueGroupTitle                       String?
   ai_action_approvals                   ai_action_approvals[]
   ai_agent_subscriptions                ai_agent_subscriptions?
   ai_audit_logs                         ai_audit_logs[]

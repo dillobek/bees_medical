@@ -96,5 +96,21 @@ export class BotCrmLinkDto {
   telegramUserId: string;
 }
 
+export class BotQueueGroupLinkDto {
+  @ApiProperty({ description: 'Bir martalik kod (dq_ dan keyingi qism)' })
+  @Matches(/^[0-9a-f]{24}$/)
+  code: string;
+
+  @ApiProperty({ description: 'Guruh chat id (manfiy son)' })
+  @Matches(/^-\d{1,20}$/, { message: 'Faqat guruh ulanadi' })
+  chatId: string;
+
+  @ApiPropertyOptional({ description: 'Guruh nomi' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  title?: string;
+}
+
 export const isTelegramId = (value: string) => TELEGRAM_ID.test(value);
 export const isDate = (value: string) => DATE.test(value);

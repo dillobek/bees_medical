@@ -15,7 +15,7 @@ import {
 import { ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { Public } from '../common/security';
 import { InternalBotService } from './internal-bot.service';
-import { BotCreateAppointmentDto, BotCrmLinkDto, BotLanguageDto, BotPayDto, BotRealNameDto, BotRegisterUserDto } from './internal-bot.dto';
+import { BotCreateAppointmentDto, BotCrmLinkDto, BotLanguageDto, BotPayDto, BotQueueGroupLinkDto, BotRealNameDto, BotRegisterUserDto } from './internal-bot.dto';
 
 /**
  * Faqat bot kaliti (API_KEY_BOT) bilan kelgan so'rovlar o'tadi.
@@ -139,5 +139,11 @@ export class InternalBotController {
   @ApiOperation({ summary: 'Klinika CRM kabinetini Telegramga bog‘lash' })
   crmLink(@Body() dto: BotCrmLinkDto) {
     return this.service.linkCrmAccount(dto);
+  }
+
+  @Post('queue-group-link')
+  @ApiOperation({ summary: 'Shifokor navbat guruhini Telegram guruhga bog‘lash' })
+  queueGroupLink(@Body() dto: BotQueueGroupLinkDto) {
+    return this.service.linkQueueGroup(dto);
   }
 }

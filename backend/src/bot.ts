@@ -576,6 +576,30 @@ export function createBot(token: string, api: BeesApi, webAppUrl: string, log = 
     const chatId = ctx.chat.id;
     const payload = ctx.payload?.trim();
 
+    // Shifokor navbat guruhini ulash: t.me/<bot>?startgroup=dq_<kod>
+    if (payload?.startsWith('dq_')) {
+      if (ctx.chat.type !== 'group' && ctx.chat.type !== 'supergroup') {
+        await ctx.reply('Bu havola guruh uchun. Uni bosib, botni navbat xabarlari keladigan guruhga qo‘shing.');
+        return;
+      }
+      try {
+        const title = 'title' in ctx.chat ? ctx.chat.title : undefined;
+        const result = await api.linkQueueGroup(payload.slice(3), chatId, title);
+        if (result.status === 'linked') {
+          await ctx.reply(`✅ Guruh ulandi.\n\n${result.doctorName ? `Shifokor ${result.doctorName}` : 'Shifokor'} navbatni chaqirganda shu guruhga xabar keladi.`);
+        } else {
+          await ctx.reply('Ulash havolasi eskirgan. Shifokor panelida “Guruhni ulash” tugmasini qayta bosing.');
+        }
+      } catch (err) {
+        log.error('Queue group link error', err);
+        await ctx.reply('Guruhni ulab bo‘lmadi. Birozdan keyin qayta urinib ko‘ring.');
+      }
+      return;
+    }
+
+    // Guruhlarda ro'yxatdan o'tish menyusi chiqmasin.
+    if (ctx.chat.type !== 'private') return;
+
     // Klinika CRM kabinetini Telegramga bog'lash: t.me/<bot>?start=crm_<linkId>
     if (payload?.startsWith('crm_')) {
       const result = await api.linkCrm(payload.slice(4), chatId, ctx.from?.id || chatId).catch(() => 'expired' as const);

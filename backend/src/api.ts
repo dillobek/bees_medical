@@ -212,4 +212,13 @@ export class BeesApi {
       })
     ).status;
   }
+
+  // Shifokorning navbat guruhini bog'lash (bot guruhga dq_<kod> bilan qo'shilganda)
+  linkQueueGroup(code: string, chatId: number, title?: string) {
+    return this.request<{ status: 'linked' | 'expired'; doctorName?: string }>('POST', '/queue-group-link', {
+      code,
+      chatId: String(chatId),
+      title: title?.slice(0, 255),
+    });
+  }
 }

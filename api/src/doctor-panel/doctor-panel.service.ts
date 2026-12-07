@@ -15,6 +15,7 @@ import { TokenService } from '../common/security/token.service';
 import { LoginAttemptsService } from '../common/security/login-attempts.service';
 import { verifyTelegramInitData } from '../common/security/telegram-init-data';
 import { BillingService } from '../billing/billing.service';
+import { assignQueueNumbers } from './queue-call.service';
 
 @Injectable()
 export class DoctorPanelService {
@@ -201,7 +202,9 @@ export class DoctorPanelService {
       (a as any).userId = user.id;
       (a as any).user = user;
     }
-    return list;
+    // Kunlik navbat raqami (№) — chaqirish tugmasi va Telegram xabarlari bilan bir xil tartib.
+    const numbers = assignQueueNumbers(list);
+    return list.map((a) => ({ ...a, queueNumber: numbers.get(a.id) ?? null }));
   }
 
   async updateAppointmentStatus(

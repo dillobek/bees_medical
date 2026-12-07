@@ -8,7 +8,8 @@ import { BillingService, CLICK_HOLD_MINUTES, tashkentNow, toMinutes } from '../b
 import { ClickService } from '../billing/click.service';
 import { SettingsService } from '../billing/settings.service';
 import { WalletService } from '../billing/wallet.service';
-import { BotCreateAppointmentDto, BotCrmLinkDto, BotRealNameDto, BotRegisterUserDto, isDate, isTelegramId } from './internal-bot.dto';
+import { QUEUE_LINK_PENDING_PREFIX, QUEUE_LINK_PREFIX } from '../doctor-panel/queue-call.service';
+import { BotCreateAppointmentDto, BotCrmLinkDto, BotQueueGroupLinkDto, BotRealNameDto, BotRegisterUserDto, isDate, isTelegramId } from './internal-bot.dto';
 
 const doctorPublic = {
   id: true,
@@ -347,5 +348,20 @@ export class InternalBotService {
       accountId,
     );
     return { status: 'linked' };
+  }
+
+  /** Bot guruhga `dq_<kod>` bilan qo'shilganda: kod bo'yicha shifokorni topib, guruhni unga bog'laydi. */
+  async linkQueueGroup(dto: BotQueueGroupLinkDto): Promise<{ status: 'linked' | 'expired'; doctorName?: string }> {
+    const key = `${QUEUE_LINK_PREFIX}${dto.code}`;
+    const doctorId = await this.redis.get(key);
+    if (!doctorId) return { status: 'expired' };
+    await this.redis.del(key);
+    await this.redis.del(`${QUEUE_LINK_PENDING_PREFIX}${doctorId}`);
+    const doctor = await this.prisma.doctor.update({
+      where: { id: doctorId },
+      data: { queueGroupChatId: dto.chatId, queueGroupTitle: dto.title?.trim() || null },
+      select: { firstName: true, lastName: true },
+    });
+    return { status: 'linked', doctorName: `${doctor.lastName} ${doctor.firstName}`.trim() };
   }
 }
