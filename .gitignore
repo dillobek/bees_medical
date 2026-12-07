@@ -2,6 +2,8 @@
 .env
 .env.*
 !.env.example
+*.local.bat
+tv-ovoz.log
 
 # Dependencies and build artifacts
 node_modules/

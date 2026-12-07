@@ -1,14 +1,16 @@
 # TV ovozli e'lon fayllari (o'zbekcha)
 
-Raqam chaqirilganda televizor: "ding-dong" (sintez, fayl kerak emas) -> `<raqam>.mp3`:
-"Navbat raqami o'n uch. Iltimos, kiring."
+Raqam chaqirilganda televizor: "ding-dong" (sintez) -> `<raqam>.mp3` (yoki `.wav`):
 
-Fayllarni yaratish (internet bor kompyuterda, loyiha papkasida):
+    23 -> "Yigirma uchinchi navbat egasi, qabulga keling."
 
-    pip install edge-tts
-    python scripts/tv-ovoz-yaratish.py
+Fayllarni UzbekVoice orqali yaratish (loyiha papkasida, PowerShell):
 
-100 ta fayl (`1.mp3` … `100.mp3`) shu papkaga tushadi — keyin `git push`.
-Erkak ovozi kerak bo'lsa: `python scripts/tv-ovoz-yaratish.py --ovoz uz-UZ-SardorNeural`
+    $env:UZBEKVOICE_API_KEY="kalitingiz"
+    python scripts/tv-ovoz-yaratish.py --faqat 23     # avval bittasini sinab, eshitib ko'ring
+    python scripts/tv-ovoz-yaratish.py                # 1..100 hammasi
 
-Fayl bo'lmasa — televizorning o'z ovozi bilan aytiladi (o'zbekcha ovoz bo'lmasa, ruscha).
+Ovoz: Lola (standart). Boshqasi: `--ovoz <model nomi>`.
+Jumlalarni oldindan ko'rish: `python scripts/tv-ovoz-yaratish.py --korsat`
+
+Fayl bo'lmasa — televizorning o'z ovozi bilan aytiladi (o'zbekcha bo'lmasa, ruscha).

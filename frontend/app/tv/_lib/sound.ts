@@ -3,8 +3,8 @@
 /**
  * TV ovozlari:
  *  1) "Ding-dong" — Web Audio bilan sintez qilinadi (fayl kerak emas).
- *  2) Ovozli e'lon — /sounds/uz/<N>.mp3: "Navbat raqami o'n uch. Iltimos, kiring."
- *     (fayllarni scripts/tv-ovoz-yaratish.py yaratadi). Fayl bo'lmasa — televizorning o'z ovozi.
+ *  2) Ovozli e'lon — /sounds/uz/<N>.mp3 (yoki .wav): "Yigirma uchinchi navbat egasi, qabulga keling."
+ *     (fayllarni scripts/tv-ovoz-yaratish.py UzbekVoice orqali yaratadi). Fayl bo'lmasa — televizorning o'z ovozi.
  */
 
 let ctx: AudioContext | null = null;
@@ -115,7 +115,7 @@ async function speak(number: number): Promise<boolean> {
   const ru = voices.find((v) => v.lang?.toLowerCase().startsWith('ru'));
   const voice = uz || ru;
   if (!voice) return false;
-  const text = uz ? `Navbat raqami ${number}. Iltimos, kiring.` : `Номер очереди ${number}. Пожалуйста, проходите.`;
+  const text = uz ? `${ordinalUz(number)} navbat egasi, qabulga keling.` : `Номер ${number}, проходите на приём.`;
   return new Promise((resolve) => {
     const u = new SpeechSynthesisUtterance(text);
     u.voice = voice;
@@ -129,18 +129,32 @@ async function speak(number: number): Promise<boolean> {
   });
 }
 
+const BIRLIK = ['', 'bir', 'ikki', 'uch', 'toʻrt', 'besh', 'olti', 'yetti', 'sakkiz', 'toʻqqiz'];
+const ONLIK = ['', 'oʻn', 'yigirma', 'oʻttiz', 'qirq', 'ellik', 'oltmish', 'yetmish', 'sakson', 'toʻqson'];
+
+/** Tartib son so'z bilan: 87 -> "sakson yettinchi" (scripts/tv-ovoz-yaratish.py bilan bir xil). */
+export function ordinalUz(n: number): string {
+  if (n === 100) return 'yuzinchi';
+  const words = [ONLIK[Math.floor(n / 10)], BIRLIK[n % 10]].filter(Boolean);
+  let last = words.pop() || '';
+  if (last === 'ellik') last = 'ellig';
+  words.push(last + (/[aeiouʻ]$/.test(last) ? 'nchi' : 'inchi'));
+  return words.join(' ');
+}
+
 let speaking: Promise<void> = Promise.resolve();
 
 /**
- * Har bir chaqiruvda: ding-dong + ovozli e'lon "Navbat raqami N, iltimos kiring".
- * Avval /sounds/uz/<N>.mp3 (tabiiy o'zbekcha ovoz), bo'lmasa — televizorning o'z ovozi.
+ * Har bir chaqiruvda: ding-dong + ovozli e'lon "Yigirma uchinchi navbat egasi, qabulga keling".
+ * Avval /sounds/uz/<N>.mp3 yoki .wav (UzbekVoice), bo'lmasa — televizorning o'z ovozi.
  * Ketma-ket chaqiruvlar navbat bilan aytiladi.
  */
 export function announce(number: number): Promise<void> {
   speaking = speaking.then(async () => {
     await playChime();
     if (!soundReady()) return;
-    const played = await playFile(`/sounds/uz/${number}.mp3`);
+    // UzbekVoice (Lola) fayllari .wav; boshqa xizmat bilan yaratilgan bo'lsa .mp3
+    const played = (await playFile(`/sounds/uz/${number}.wav`)) || (await playFile(`/sounds/uz/${number}.mp3`));
     if (!played) await speak(number);
   });
   return speaking;
