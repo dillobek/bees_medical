@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { applyDoctorPaidChat, applyDoctorPersonalSubscription, changeDoctorPassword, getDoctorExtraServices, getDoctorPanelProfile, getDoctorPaidChatRevenue, getDoctorsByClinic, saveDoctorExtraServices, updateDoctorProfile, updateDoctorSettings } from '../../../lib/api';
 import { useAuthStore } from '../../../lib/store';
 import QueueGroupCard from './QueueGroupCard';
+import TvPairCard from './TvPairCard';
 
 interface SettingsTabProps { doctor: any; }
 
@@ -286,6 +287,7 @@ export default function SettingsTab({ doctor }: SettingsTabProps) {
 
           {/* Settings form */}
           <QueueGroupCard doctorId={resolvedDoctorId || doctor.doctorId || doctor.id || null} />
+          <TvPairCard doctorId={resolvedDoctorId || doctor.doctorId || doctor.id || null} />
 
           <div className="rounded-2xl border border-line p-5">
             <h3 className="text-base font-bold text-ink-900 mb-4">Qabul sozlamalari</h3>

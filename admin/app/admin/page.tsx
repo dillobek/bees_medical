@@ -6,7 +6,7 @@ import { useAuthStore } from "../../lib/store";
 import {
   Building2, Stethoscope, Tag, LayoutDashboard, CalendarCheck, Users, UserCheck, MapPin, ShieldCheck,
   Hospital, Search, Coins, CreditCard, Headphones, ScrollText, MessageCircle, UserCog, Megaphone, Calculator,
-  ReceiptText, Bot, Share2, FlaskConical, BellRing, Globe2, HousePlus, Settings2, Wallet, Plug, KeyRound, UsersRound,
+  ReceiptText, Bot, Share2, FlaskConical, BellRing, Globe2, HousePlus, Settings2, Wallet, Plug, KeyRound, UsersRound, MonitorPlay,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import PanelShell, { BeesMark, type PanelNavGroup } from "../../components/panel/PanelShell";
@@ -32,6 +32,7 @@ import FounderBotAccessSection from "./components/FounderBotAccessSection";
 import OwnerStaffSection from "./components/OwnerStaffSection";
 import AccountingSection from "./components/AccountingSection";
 import WebsiteIntegrationSection from "./components/WebsiteIntegrationSection";
+import ClinicTvSection from "./components/ClinicTvSection";
 import CrmNotificationsSection from "./components/CrmNotificationsSection";
 import CrmNotificationBell from "./components/CrmNotificationBell";
 import HomeVisitsSection from "./components/HomeVisitsSection";
@@ -41,7 +42,7 @@ import NursesSection from "./components/NursesSection";
 import OwnersSection from "./components/OwnersSection";
 
 type FounderTab = "founder-dashboard" | "crm-notifications" | "prescriptions" | "engagement" | "paid-chat" | "clinics" | "clinic-bots" | "crm-accounts" | "users" | "doctors" | "specialties" | "patient-search" | "becoin" | "payments" | "click-settings" | "support" | "audit" | "founder-nurses" | "owners";
-type OwnerTab = "dashboard" | "accounting" | "accountants" | "cashiers" | "prescriptions" | "doctors" | "nurses" | "staff" | "appointments" | "online-appointments" | "offline-appointments" | "home-visits" | "patients" | "laboratory" | "clinic-audit" | "bot-integration" | "website-integration" | "social-media" | "settings";
+type OwnerTab = "dashboard" | "accounting" | "accountants" | "cashiers" | "prescriptions" | "doctors" | "nurses" | "staff" | "appointments" | "online-appointments" | "offline-appointments" | "home-visits" | "patients" | "laboratory" | "clinic-audit" | "bot-integration" | "website-integration" | "tv-board" | "social-media" | "settings";
 type Tab = FounderTab | OwnerTab;
 
 interface AdminPageProps {
@@ -171,6 +172,7 @@ export default function AdminPage({ loginMode = "all", domainHint }: AdminPagePr
       {!isFounder && activeTab === "clinic-audit" && <ClinicAuditSection />}
       {!isFounder && activeTab === "bot-integration" && <BotIntegrationSection />}
       {!isFounder && activeTab === "website-integration" && <WebsiteIntegrationSection />}
+      {!isFounder && activeTab === "tv-board" && <ClinicTvSection />}
       {!isFounder && activeTab === "social-media" && adminUser?.clinicId && <SocialMediaSection clinicId={adminUser.clinicId} />}
       {!isFounder && activeTab === "settings" && <CrmSettings user={adminUser} />}
     </PanelShell>
@@ -233,17 +235,18 @@ function buildOwnerGroups(adminRole: string | null, adminUser: any): PanelNavGro
     accounting: { key: "accounting", label: "Buxgalteriya", icon: Wallet, description: "Klinika hisob-kitoblari va shifokorlar ulushi." },
     "bot-integration": { key: "bot-integration", label: "Telegram bot", icon: Bot, description: "Klinikangiz botini ulang va sozlang." },
     "website-integration": { key: "website-integration", label: "Veb-sayt", icon: Globe2, description: "Klinikaning rasmiy domenini ulang va boshqaring." },
+    "tv-board": { key: "tv-board", label: "Zal tablosi (TV)", icon: MonitorPlay, description: "Kutish zalidagi televizorda barcha shifokorlarning jonli navbati." },
     "social-media": { key: "social-media", label: "Marketing va lidlar", icon: Share2, description: "Lid formalari, reklama havolalari va CRM." },
     "clinic-audit": { key: "clinic-audit", label: "Audit jurnali", icon: ShieldCheck, description: "Klinika xodimlarining amallari tarixi." },
     settings: { key: "settings", label: "Kabinet sozlamalari", icon: Settings2, description: "Parol va kabinet xavfsizligi." },
   };
 
   const roleTabs: Record<string, OwnerTab[]> = {
-    CLINIC_ADMIN: ["dashboard","accounting","accountants","cashiers","prescriptions","doctors","nurses","staff","appointments","online-appointments","offline-appointments","home-visits","patients","laboratory","clinic-audit","bot-integration","website-integration","social-media","settings"],
-    CLINIC_OWNER: ["dashboard","accounting","accountants","cashiers","prescriptions","doctors","nurses","staff","appointments","online-appointments","offline-appointments","home-visits","patients","laboratory","clinic-audit","bot-integration","website-integration","social-media"],
-    DIRECTOR: ["dashboard","accounting","accountants","cashiers","prescriptions","doctors","nurses","staff","appointments","online-appointments","offline-appointments","home-visits","patients","laboratory","clinic-audit","bot-integration","website-integration","social-media","settings"],
+    CLINIC_ADMIN: ["dashboard","accounting","accountants","cashiers","prescriptions","doctors","nurses","staff","appointments","online-appointments","offline-appointments","home-visits","patients","laboratory","clinic-audit","bot-integration","website-integration","tv-board","social-media","settings"],
+    CLINIC_OWNER: ["dashboard","accounting","accountants","cashiers","prescriptions","doctors","nurses","staff","appointments","online-appointments","offline-appointments","home-visits","patients","laboratory","clinic-audit","bot-integration","website-integration","tv-board","social-media"],
+    DIRECTOR: ["dashboard","accounting","accountants","cashiers","prescriptions","doctors","nurses","staff","appointments","online-appointments","offline-appointments","home-visits","patients","laboratory","clinic-audit","bot-integration","website-integration","tv-board","social-media","settings"],
     ACCOUNTANT: ["accounting"],
-    RECEPTIONIST: ["appointments","online-appointments","offline-appointments"],
+    RECEPTIONIST: ["appointments","online-appointments","offline-appointments","tv-board"],
     CASHIER: ["appointments","online-appointments","offline-appointments"],
     NURSE: ["appointments","online-appointments","offline-appointments","home-visits","laboratory"],
     DOCTOR: ["dashboard","appointments","online-appointments","offline-appointments","patients","settings"],
@@ -252,7 +255,7 @@ function buildOwnerGroups(adminRole: string | null, adminUser: any): PanelNavGro
   const homeVisitRoles = new Set(["CLINIC_ADMIN", "CLINIC_OWNER", "DIRECTOR", "NURSE"]);
   const automaticPermissions: OwnerTab[] = homeVisitRoles.has(adminRole || "") ? ["home-visits"] : [];
   if (adminRole === "NURSE") automaticPermissions.push("laboratory");
-  if (["CLINIC_ADMIN", "CLINIC_OWNER", "DIRECTOR"].includes(adminRole || "")) automaticPermissions.push("clinic-audit");
+  if (["CLINIC_ADMIN", "CLINIC_OWNER", "DIRECTOR"].includes(adminRole || "")) automaticPermissions.push("clinic-audit", "tv-board");
   const effectivePermissions = accountPermissions && automaticPermissions.length
     ? Array.from(new Set<OwnerTab>([...accountPermissions, ...automaticPermissions]))
     : accountPermissions;
@@ -264,7 +267,7 @@ function buildOwnerGroups(adminRole: string | null, adminUser: any): PanelNavGro
     { label: "Bemorlar", icon: Users, keys: ["patients", "laboratory", "prescriptions"] },
     { label: "Jamoa", icon: UserCog, keys: ["doctors", "nurses", "staff", "accountants", "cashiers"] },
     { label: "Buxgalteriya", icon: Wallet, keys: ["accounting"] },
-    { label: "Integratsiyalar", icon: Plug, keys: ["bot-integration", "website-integration", "social-media"] },
+    { label: "Integratsiyalar", icon: Plug, keys: ["bot-integration", "website-integration", "tv-board", "social-media"] },
     { label: "Tizim", icon: Settings2, keys: ["clinic-audit", "settings"] },
   ];
 

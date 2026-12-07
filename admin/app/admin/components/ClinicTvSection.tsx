@@ -1,0 +1,80 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Copy, ExternalLink, MonitorPlay, RefreshCw, Tv } from "lucide-react";
+import toast from "react-hot-toast";
+import { getClinicTv, pairClinicTv, resetClinicTv } from "../../../lib/api";
+
+/**
+ * Zal tablosi: registratura/kutish zalidagi televizorda klinikaning barcha shifokorlari
+ * va ularning hozirgi navbat raqami jonli ko'rinadi (tv.bees.uz/c/<kod>).
+ */
+export default function ClinicTvSection() {
+  const [info, setInfo] = useState<{ url: string | null; pairUrl: string } | null>(null);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState("");
+
+  useEffect(() => {
+    getClinicTv().then((r) => setInfo(r.data)).catch((e) => toast.error(e?.response?.data?.message || "Ma'lumot yuklanmadi"));
+  }, []);
+
+  const pair = async () => {
+    const clean = code.replace(/\D/g, "");
+    if (clean.length !== 6) return toast.error("Televizordagi 6 xonali kodni kiriting");
+    setBusy("pair");
+    try {
+      const { data } = await pairClinicTv(clean);
+      setInfo((prev) => ({ pairUrl: prev?.pairUrl || "https://tv.bees.uz", url: data.url }));
+      setCode("");
+      toast.success("Televizor ulandi — ekran bir necha soniyada ochiladi");
+    } catch (e: any) { toast.error(e?.response?.data?.message || "Ulab bo‘lmadi"); }
+    finally { setBusy(""); }
+  };
+
+  const reset = async () => {
+    if (!confirm("Barcha ulangan zal televizorlari uziladi. Davom etasizmi?")) return;
+    setBusy("reset");
+    try { const { data } = await resetClinicTv(); setInfo(data); toast.success("Eski televizorlar uzildi"); }
+    catch (e: any) { toast.error(e?.response?.data?.message || "Xatolik"); }
+    finally { setBusy(""); }
+  };
+
+  const copy = async () => {
+    if (!info?.url) return;
+    try { await navigator.clipboard.writeText(info.url); toast.success("Havola nusxalandi"); }
+    catch { toast.error("Nusxalab bo‘lmadi"); }
+  };
+
+  return <div className="space-y-5">
+    <section className="overflow-hidden rounded-2xl bg-ink-900 p-6 text-white">
+      <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-400 text-ink-950"><MonitorPlay className="h-6 w-6" /></div>
+      <h2 className="mt-4 text-2xl font-bold">Zal tablosi (TV)</h2>
+      <p className="mt-1 max-w-2xl text-sm text-ink-300">Kutish zalidagi televizorda barcha shifokorlar, xonalar va hozirgi navbat raqamlari jonli ko‘rinadi. Shifokor raqam chaqirganda ekranda katta animatsiya chiqadi va ovozli e’lon qilinadi.</p>
+    </section>
+
+    <section className="rounded-2xl border border-line bg-white p-6">
+      <h3 className="text-lg font-bold text-ink-950">Televizorni ulash</h3>
+      <ol className="mt-2 max-w-2xl list-decimal space-y-1 pl-5 text-sm text-ink-500">
+        <li>Televizor brauzerida <b>tv.bees.uz</b> ni oching — ekranda 6 xonali kod chiqadi.</li>
+        <li>Kodni pastga kiriting va “Ulash” ni bosing.</li>
+        <li>Ovoz uchun televizor pultida bir marta <b>OK</b> tugmasini bosing.</li>
+      </ol>
+      <div className="mt-5 flex max-w-xl flex-col gap-2 sm:flex-row">
+        <input inputMode="numeric" autoComplete="off" maxLength={7} value={code} onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, ""))} onKeyDown={(e) => e.key === "Enter" && void pair()} placeholder="Masalan: 482 913" className="h-12 flex-1 rounded-xl border border-line px-4 text-center text-lg font-bold tracking-[0.2em] outline-none focus:border-primary-400" />
+        <button disabled={!!busy} onClick={() => void pair()} className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary-400 px-6 font-bold text-ink-950 hover:bg-primary-500 disabled:opacity-50"><Tv className="h-4 w-4" />{busy === "pair" ? "Ulanmoqda…" : "Ulash"}</button>
+      </div>
+      <p className="mt-3 max-w-2xl text-xs text-ink-400">Har bir shifokor eshigi tepasidagi televizorni shifokorning o‘zi ulaydi: Shifokor paneli → Sozlamalar → “Eshik tepasidagi televizor”.</p>
+    </section>
+
+    {info?.url && <section className="rounded-2xl border border-line bg-white p-6">
+      <h3 className="text-lg font-bold text-ink-950">Tablo havolasi</h3>
+      <p className="mt-1 text-sm text-ink-400">Kodsiz ochish uchun (masalan, kompyuter monitorida).</p>
+      <div className="mt-3 flex max-w-2xl items-center gap-2">
+        <code className="min-w-0 flex-1 truncate rounded-xl bg-ink-50 px-3 py-2.5 text-xs">{info.url}</code>
+        <button onClick={() => void copy()} className="grid h-10 w-10 place-items-center rounded-xl border text-ink-500 hover:bg-ink-50" aria-label="Nusxalash"><Copy className="h-4 w-4" /></button>
+        <a href={info.url} target="_blank" rel="noreferrer" className="grid h-10 w-10 place-items-center rounded-xl border text-ink-500 hover:bg-ink-50" aria-label="Ochish"><ExternalLink className="h-4 w-4" /></a>
+      </div>
+      <button disabled={!!busy} onClick={() => void reset()} className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-rose-600 disabled:opacity-50"><RefreshCw className="h-4 w-4" />Barcha televizorlarni uzish (yangi havola)</button>
+    </section>}
+  </div>;
+}

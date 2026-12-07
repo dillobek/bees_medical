@@ -1,6 +1,7 @@
 import { QueueCallService } from '../queue-call.service';
 import { tashkentNow } from '../../billing/billing.service';
 import * as telegram from '../../common/telegram';
+import { QueueEventsService } from '../queue-events.service';
 
 describe('QueueCallService — jonli navbat hammaga boradi', () => {
   const day = tashkentNow().key;
@@ -35,7 +36,10 @@ describe('QueueCallService — jonli navbat hammaga boradi', () => {
     const sent: Array<{ chat: string; text: string; silent?: boolean }> = [];
     jest.spyOn(telegram, 'sendTelegramMessage').mockImplementation(async (chat, text, opts) => { sent.push({ chat, text, silent: opts?.silent }); return { ok: true }; });
 
-    const service = new QueueCallService(prisma, redis);
+    const events = new QueueEventsService();
+    const emitted: any[] = [];
+    events.events$.subscribe((e) => emitted.push(e));
+    const service = new QueueCallService(prisma, redis, events);
     const result = await service.callNumber('d1', 2);
     await new Promise((r) => setTimeout(r, 300)); // fon yuborish tugashini kutamiz
 
@@ -50,5 +54,6 @@ describe('QueueCallService — jonli navbat hammaga boradi', () => {
     expect(to('555').text).toContain('Sizning navbatingiz: <b>№4</b> — oldingizda 1 ta');
     expect(sent.find((m) => m.chat === '333')).toBeUndefined();
     expect(JSON.parse(store.get(`bees:queue-state:d1:${day}`)!)).toEqual({ current: 2, called: [2] });
+    expect(emitted).toEqual([{ type: 'call', doctorId: 'd1', number: 2 }]);
   });
 });

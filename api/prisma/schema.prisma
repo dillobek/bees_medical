@@ -40,6 +40,7 @@ model Clinic {
   telegramBotUsername        String?
   botAccessEnabled           Boolean                      @default(false)
   logoUrl                    String?
+  tvToken                    String?                      @unique
   websiteUrl                 String?
   botWebappSettings          Json?
   clinic_bot_users           clinic_bot_users[]
@@ -140,6 +141,7 @@ model Doctor {
   familyDiscountPercent                 Int                     @default(10)
   queueGroupChatId                      String?
   queueGroupTitle                       String?
+  tvToken                               String?                 @unique
   ai_action_approvals                   ai_action_approvals[]
   ai_agent_subscriptions                ai_agent_subscriptions?
   ai_audit_logs                         ai_audit_logs[]

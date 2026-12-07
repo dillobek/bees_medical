@@ -46,6 +46,8 @@ async function proxy(req: NextRequest, { params }: { params: { path: string[] } 
       body: hasBody ? await req.arrayBuffer() : undefined,
       redirect: 'manual',
       cache: 'no-store',
+      // Brauzer uzilsa (masalan, TV oqimi yopilsa) API'ga so'rov ham to'xtasin
+      signal: req.signal,
     });
   } catch {
     return NextResponse.json({ statusCode: 502, message: 'API vaqtincha ishlamayapti' }, { status: 502 });

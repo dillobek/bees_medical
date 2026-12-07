@@ -65,6 +65,9 @@ describe('api-key helpers', () => {
     expect(isPathAllowedForClient('frontend', 'click/complete')).toBe(true);
     expect(isPathAllowedForClient('frontend', 'click/appointment-payment')).toBe(false);
     expect(isPathAllowedForClient('frontend', 'users/me')).toBe(false);
+    expect(isPathAllowedForClient('frontend', 'tv/d/abc/stream')).toBe(true);
+    expect(isPathAllowedForClient('frontend', 'media/chat/x.jpg')).toBe(false);
+    expect(isPathAllowedForClient('frontend', 'doctor-panel/x/tv')).toBe(false);
   });
 
   it('identifies clients only by exact key', () => {

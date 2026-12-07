@@ -285,6 +285,10 @@ export const getDoctorQueueState = (doctorId: string) => api.get(`/doctor-panel/
 export const callDoctorQueueNumber = (doctorId: string, number: number) => api.post(`/doctor-panel/${doctorId}/queue/call`, { number });
 export const resetDoctorQueue = (doctorId: string) => api.post(`/doctor-panel/${doctorId}/queue/reset`);
 export const getDoctorQueueFollow = (doctorId: string) => api.get(`/doctor-panel/${doctorId}/queue/follow`);
+// Eshik tepasidagi televizor (tv.bees.uz)
+export const getDoctorTv = (doctorId: string) => api.get(`/doctor-panel/${doctorId}/tv`);
+export const pairDoctorTv = (doctorId: string, code: string) => api.post(`/doctor-panel/${doctorId}/tv/pair`, { code });
+export const resetDoctorTv = (doctorId: string) => api.post(`/doctor-panel/${doctorId}/tv/reset`);
 export const getDoctorQueueGroup = (doctorId: string) => api.get(`/doctor-panel/${doctorId}/queue-group`);
 export const createDoctorQueueGroupLink = (doctorId: string) => api.post(`/doctor-panel/${doctorId}/queue-group/link`);
 export const testDoctorQueueGroup = (doctorId: string) => api.post(`/doctor-panel/${doctorId}/queue-group/test`);
@@ -387,3 +391,8 @@ export const updateClinicInsuranceMemberMedical = (purchaseId: string, memberId:
   api.patch(`/clinic-insurance/purchases/${purchaseId}/members/${memberId}/medical`, data);
 
 export default api;
+
+// Zal tablosi (klinika TV si — tv.bees.uz/c/<kod>)
+export const getClinicTv = () => api.get('/admin/clinic-tv');
+export const pairClinicTv = (code: string) => api.post('/admin/clinic-tv/pair', { code });
+export const resetClinicTv = () => api.post('/admin/clinic-tv/reset', {});

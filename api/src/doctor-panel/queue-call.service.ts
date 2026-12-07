@@ -5,6 +5,7 @@ import { PrismaService } from '../common/prisma.service';
 import { RedisService } from '../common/redis.service';
 import { escapeHtml, sendTelegramMessage } from '../common/telegram';
 import { tashkentNow } from '../billing/billing.service';
+import { QueueEventsService } from './queue-events.service';
 
 /** Navbat raqami beriladigan holatlar (bekor qilingan va to'lovi kutilayotganlar raqam olmaydi). */
 export const NUMBERED_STATUSES = ['PENDING', 'ACCEPTED', 'COMPLETED', 'NO_SHOW'] as const;
@@ -51,7 +52,13 @@ export class QueueCallService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
+    private readonly events: QueueEventsService,
   ) {}
+
+  /** Bugungi hozirgi (oxirgi chaqirilgan) raqam — TV ekranlari uchun. */
+  async currentNumber(doctorId: string): Promise<number> {
+    return (await this.readState(doctorId, tashkentNow().key)).current;
+  }
 
   // ─── Guruhni ulash ─────────────────────────────────
 
@@ -151,6 +158,7 @@ export class QueueCallService {
 
   async resetState(doctorId: string) {
     await this.redis.del(this.stateKey(doctorId, tashkentNow().key));
+    this.events.emit({ type: 'reset', doctorId, number: null });
     return this.state(doctorId);
   }
 
@@ -217,6 +225,7 @@ export class QueueCallService {
     const st = await this.readState(doctorId, day);
     const called = Array.from(new Set([...st.called, number])).sort((a, b) => a - b);
     await this.redis.set(this.stateKey(doctorId, day), JSON.stringify({ current: number, called }), 2 * 24 * 3600);
+    this.events.emit({ type: 'call', doctorId, number });
 
     return {
       queueNumber: number,
