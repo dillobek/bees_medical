@@ -309,6 +309,28 @@ export class TvService {
     };
   }
 
+  /** Ovozli e'lon uchun: token bo'yicha shifokor xonasi (topilmasa — undefined). */
+  async doctorRoomByToken(token: string): Promise<{ room: string | null } | undefined> {
+    if (!TOKEN_RE.test(token || '')) return undefined;
+    const d = await this.prisma.doctor.findFirst({ where: { tvToken: token, isActive: true }, select: { room: true } });
+    return d ? { room: d.room } : undefined;
+  }
+
+  /** Zal tablosi: klinika tokeni + shifokor kaliti (ID boshi) bo'yicha xona. */
+  async clinicDoctorRoom(token: string, key: string): Promise<{ room: string | null } | undefined> {
+    if (!TOKEN_RE.test(token || '') || !/^[0-9a-f-]{8}$/i.test(key || '')) return undefined;
+    const clinic = await this.prisma.clinic.findFirst({ where: { tvToken: token, isActive: true }, select: { id: true } });
+    if (!clinic) return undefined;
+    const d = await this.prisma.doctor.findFirst({ where: { clinicId: clinic.id, id: { startsWith: key } }, select: { room: true } });
+    return d ? { room: d.room } : undefined;
+  }
+
+  /** Klinikadagi faol shifokorlar xonalari (ovozlarni oldindan tayyorlash uchun). */
+  async clinicRooms(clinicId: string): Promise<Array<string | null>> {
+    const rows = await this.prisma.doctor.findMany({ where: { clinicId, isActive: true }, select: { room: true } });
+    return Array.from(new Set(rows.map((r) => r.room)));
+  }
+
   /** Zal tablosida chaqiruv e'loni uchun: shifokor nomi va xonasi. */
   async doctorBrief(doctorId: string) {
     const d = await this.prisma.doctor.findUnique({ where: { id: doctorId }, select: { firstName: true, lastName: true, room: true } });

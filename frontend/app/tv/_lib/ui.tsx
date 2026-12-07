@@ -39,7 +39,7 @@ export function initials(name: string) {
     .join('');
 }
 
-export type CallInfo = { id: number; number: number; room?: string | null; doctorName?: string | null };
+export type CallInfo = { id: number; number: number; room?: string | null; doctorName?: string | null; voiceUrl?: string };
 
 const CALL_MS = 10_000;
 
@@ -61,7 +61,7 @@ export function useCallQueue() {
   useEffect(() => {
     if (!active) return;
     setLeaving(false);
-    void announce(active.number);
+    void announce(active.number, { voiceUrl: active.voiceUrl, room: active.room });
     const leave = setTimeout(() => setLeaving(true), CALL_MS - 600);
     const next = setTimeout(() => setQueue((q) => q.slice(1)), CALL_MS);
     return () => {

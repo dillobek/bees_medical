@@ -27,7 +27,7 @@ export default function DoctorTvPage({ params }: { params: { token: string } }) 
 
   const { board, status } = useBoardStream<DoctorBoard, { board: DoctorBoard; number: number | null }>(`d/${params.token}`, (name, data) => {
     if (name === 'call' && data.number) {
-      push({ number: data.number, room: data.board.doctor.room, doctorName: data.board.doctor.name });
+      push({ number: data.number, room: data.board.doctor.room, doctorName: data.board.doctor.name, voiceUrl: `/api/tv/d/${params.token}/voice/${data.number}` });
       setBump((b) => b + 1);
     }
   });

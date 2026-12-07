@@ -5,6 +5,7 @@ import { AddressInfo } from 'net';
 import { QueueEventsService } from '../../doctor-panel/queue-events.service';
 import { TvController } from '../tv.controller';
 import { TvService } from '../tv.service';
+import { TvVoiceService } from '../tv-voice.service';
 
 describe('TV SSE oqimi', () => {
   let app: INestApplication;
@@ -16,12 +17,12 @@ describe('TV SSE oqimi', () => {
     const tv = {
       doctorBoard: jest.fn(async (t: string) => {
         if (t !== token) throw new Error('not found');
-        return { doctorId: 'd1', clinicId: 'c1', board: { kind: 'doctor', current } };
+        return { doctorId: 'd1', clinicId: 'c1', board: { kind: 'doctor', current, doctor: { room: '10' } } };
       }),
     };
     const moduleRef = await Test.createTestingModule({
       controllers: [TvController],
-      providers: [QueueEventsService, { provide: TvService, useValue: tv }],
+      providers: [QueueEventsService, { provide: TvService, useValue: tv }, { provide: TvVoiceService, useValue: { prewarm: jest.fn(), get: jest.fn() } }],
     }).compile();
     app = moduleRef.createNestApplication();
     await app.listen(0);
@@ -59,8 +60,8 @@ describe('TV SSE oqimi', () => {
       req.on('error', (e: any) => (e.code === 'ECONNRESET' ? resolve() : reject(e)));
       setTimeout(() => reject(new Error('timeout')), 4000);
     });
-    expect(received[0]).toBe('snapshot:{"kind":"doctor","current":4}');
-    expect(received[1]).toBe('call:{"number":5,"board":{"kind":"doctor","current":5}}');
+    expect(received[0]).toBe('snapshot:{"kind":"doctor","current":4,"doctor":{"room":"10"}}');
+    expect(received[1]).toBe('call:{"number":5,"board":{"kind":"doctor","current":5,"doctor":{"room":"10"}}}');
     expect(received).toHaveLength(2);
   });
 

@@ -55,6 +55,9 @@ services:
       API_KEY_BOT: ${API_KEY_BOT:?API_KEY_BOT /opt/bees/.env ichida o'rnatilmagan}
       # Chat rasmlari/ovozlari, support fayllari, shifokor rasmlari.
       UPLOAD_DIR: /app/uploads
+      # TV ovozli e'lonlari (UzbekVoice, Lola): "…navbat egasi, … xonaga keling". Kalit /opt/bees/.env da.
+      UZBEKVOICE_API_KEY: ${UZBEKVOICE_API_KEY:-}
+      UZBEKVOICE_MODEL: ${UZBEKVOICE_MODEL:-lola}
     volumes:
       - api-uploads:/app/uploads
     ports:

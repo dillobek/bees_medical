@@ -9,6 +9,7 @@ import type { Subscription } from 'rxjs';
 import { Actor, CLINIC_MANAGER_ROLES, CurrentActor, Public, RateLimit, Roles, assertSelfDoctor } from '../common/security';
 import { QueueEvent, QueueEventsService } from '../doctor-panel/queue-events.service';
 import { TvService } from './tv.service';
+import { TvVoiceService } from './tv-voice.service';
 
 export class TvPairDto {
   @Matches(/^\s*\d{3}\s?\d{3}\s*$/, { message: 'Televizordagi 6 xonali kodni kiriting' })
@@ -41,7 +42,31 @@ export class TvController {
   constructor(
     private readonly tv: TvService,
     private readonly events: QueueEventsService,
+    private readonly voice: TvVoiceService,
   ) {}
+
+  /** Ovozli e'lon: "Yigirma uchinchi navbat egasi, uch yuz toʻqqizinchi xonaga keling." (UzbekVoice, Lola) */
+  @Public()
+  @Get('d/:token/voice/:n')
+  async doctorVoice(@Param('token') token: string, @Param('n') n: string, @Res() res: Response) {
+    const doctor = await this.tv.doctorRoomByToken(token);
+    return this.sendVoice(res, doctor ? await this.voice.get(Number(n), doctor.room) : null);
+  }
+
+  @Public()
+  @Get('c/:token/voice/:key/:n')
+  async clinicVoice(@Param('token') token: string, @Param('key') key: string, @Param('n') n: string, @Res() res: Response) {
+    const doctor = await this.tv.clinicDoctorRoom(token, key);
+    return this.sendVoice(res, doctor ? await this.voice.get(Number(n), doctor.room) : null);
+  }
+
+  private sendVoice(res: Response, file: string | null) {
+    if (!file) return res.status(404).json({ statusCode: 404, message: 'Ovoz topilmadi' });
+    res.setHeader('Content-Type', file.endsWith('.mp3') ? 'audio/mpeg' : 'audio/wav');
+    // Xona o'zgarishi mumkin — uzoq keshlamaymiz
+    res.setHeader('Cache-Control', 'public, max-age=600');
+    return res.sendFile(file);
+  }
 
   @Public()
   @RateLimit({ limit: 20, windowSec: 600, bucket: 'tv-pair-start' })
@@ -75,6 +100,7 @@ export class TvController {
   @Get('d/:token/stream')
   async doctorStream(@Param('token') token: string, @Req() req: Request, @Res() res: Response) {
     const first = await this.tv.doctorBoard(token);
+    this.voice.prewarm(first.board.doctor.room);
     this.openStream(req, res, first.board, (event, send) => {
       const mine = event.doctorId === first.doctorId || (event.type === 'refresh' && !!event.clinicId && event.clinicId === first.clinicId);
       if (!mine) return;
@@ -90,6 +116,7 @@ export class TvController {
   @Get('c/:token/stream')
   async clinicStream(@Param('token') token: string, @Req() req: Request, @Res() res: Response) {
     const first = await this.tv.clinicBoard(token);
+    void this.tv.clinicRooms(first.clinicId).then((rooms) => rooms.forEach((room) => this.voice.prewarm(room)));
     let doctorIds = new Set(first.doctorIds);
     this.openStream(req, res, first.board, (event, send) => {
       if (event.type === 'refresh') {

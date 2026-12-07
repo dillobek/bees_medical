@@ -23,7 +23,7 @@ export default function ClinicTvPage({ params }: { params: { token: string } }) 
 
   const { board, status } = useBoardStream<ClinicBoard, ClinicEvent>(`c/${params.token}`, (name, data) => {
     if (name !== 'call' || !data.number || !data.doctor) return;
-    push({ number: data.number, room: data.doctor.room, doctorName: data.doctor.name });
+    push({ number: data.number, room: data.doctor.room, doctorName: data.doctor.name, voiceUrl: `/api/tv/c/${params.token}/voice/${data.doctor.key}/${data.number}` });
     setHot(data.doctor.key);
     setMode('board'); // chaqiruvdan keyin tablo ko'rinsin (yonib turgan karta bilan)
     // Chaqirilgan shifokor turgan sahifaga o'tamiz

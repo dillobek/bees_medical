@@ -107,7 +107,7 @@ function loadVoices(): Promise<SpeechSynthesisVoice[]> {
  * Zaxira: televizorning o'z ovoz sintezi (fayllar hali qo'yilmagan bo'lsa).
  * O'zbekcha ovoz bo'lsa — o'zbekcha, bo'lmasa ruscha ovoz bilan aytadi.
  */
-async function speak(number: number): Promise<boolean> {
+async function speak(number: number, room?: string | null): Promise<boolean> {
   const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined;
   if (!synth) return false;
   const voices = await loadVoices();
@@ -115,7 +115,8 @@ async function speak(number: number): Promise<boolean> {
   const ru = voices.find((v) => v.lang?.toLowerCase().startsWith('ru'));
   const voice = uz || ru;
   if (!voice) return false;
-  const text = uz ? `${ordinalUz(number)} navbat egasi, qabulga keling.` : `Номер ${number}, проходите на приём.`;
+  const roomUz = room ? (/^\d{1,3}$/.test(room) ? `${room}-xonaga keling` : `${room} xonaga keling`) : 'qabulga keling';
+  const text = uz ? `${ordinalUz(number)} navbat egasi, ${roomUz}.` : `Номер ${number}, ${room ? `пройдите в кабинет ${room}` : 'проходите на приём'}.`;
   return new Promise((resolve) => {
     const u = new SpeechSynthesisUtterance(text);
     u.voice = voice;
@@ -149,13 +150,17 @@ let speaking: Promise<void> = Promise.resolve();
  * Avval /sounds/uz/<N>.mp3 yoki .wav (UzbekVoice), bo'lmasa — televizorning o'z ovozi.
  * Ketma-ket chaqiruvlar navbat bilan aytiladi.
  */
-export function announce(number: number): Promise<void> {
+export function announce(number: number, opts: { voiceUrl?: string; room?: string | null } = {}): Promise<void> {
   speaking = speaking.then(async () => {
     await playChime();
     if (!soundReady()) return;
-    // UzbekVoice (Lola) fayllari .wav; boshqa xizmat bilan yaratilgan bo'lsa .mp3
-    const played = (await playFile(`/sounds/uz/${number}.wav`)) || (await playFile(`/sounds/uz/${number}.mp3`));
-    if (!played) await speak(number);
+    // 1) Server: xona bilan to'liq jumla (UzbekVoice, Lola) — "…navbat egasi, uch yuz toʻqqizinchi xonaga keling."
+    // 2) Statik fayllar (xonasiz): "…navbat egasi, qabulga keling."  3) Televizorning o'z ovozi
+    const played =
+      (opts.voiceUrl ? await playFile(opts.voiceUrl) : false) ||
+      (await playFile(`/sounds/uz/${number}.wav`)) ||
+      (await playFile(`/sounds/uz/${number}.mp3`));
+    if (!played) await speak(number, opts.room);
   });
   return speaking;
 }
