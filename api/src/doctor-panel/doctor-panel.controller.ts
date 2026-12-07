@@ -26,6 +26,7 @@ import {
 import { DoctorScheduleDto, DoctorSettingsDto } from './dto/doctor-settings.dto';
 import { DoctorPanelService } from './doctor-panel.service';
 import { QueueCallService } from './queue-call.service';
+import { QueueCallNumberDto } from './dto/queue-call.dto';
 import { CreateManualAppointmentDto } from './dto/create-manual-appointment.dto';
 import { CreateTimeoffDto } from './dto/create-timeoff.dto';
 import { UpdateAppointmentStatusDto } from './dto/update-appointment-status.dto';
@@ -153,10 +154,32 @@ export class DoctorPanelController {
 
   @RateLimit({ limit: 60, windowSec: 60, bucket: 'queue-call' })
   @Post(':doctorId/queue/next')
-  @ApiOperation({ summary: 'Bugungi keyingi kutayotgan navbatni chaqirish' })
+  @ApiOperation({ summary: 'Keyingi raqamni chaqirish (oxirgi chaqirilgan + 1)' })
   callNext(@Param('doctorId') doctorId: string, @CurrentActor() actor: Actor) {
     assertSelfDoctor(actor, doctorId);
     return this.queueCall.callNext(doctorId);
+  }
+
+  @Get(':doctorId/queue/state')
+  @ApiOperation({ summary: 'Bugungi elektron navbat holati (1–100)' })
+  queueState(@Param('doctorId') doctorId: string, @CurrentActor() actor: Actor) {
+    assertSelfDoctor(actor, doctorId);
+    return this.queueCall.state(doctorId);
+  }
+
+  @RateLimit({ limit: 60, windowSec: 60, bucket: 'queue-call' })
+  @Post(':doctorId/queue/call')
+  @ApiOperation({ summary: 'Tanlangan raqamni chaqirish (1–100)' })
+  callNumber(@Param('doctorId') doctorId: string, @CurrentActor() actor: Actor, @Body() dto: QueueCallNumberDto) {
+    assertSelfDoctor(actor, doctorId);
+    return this.queueCall.callNumber(doctorId, dto.number);
+  }
+
+  @Post(':doctorId/queue/reset')
+  @ApiOperation({ summary: 'Bugungi tartibni 1 dan boshlash' })
+  resetQueue(@Param('doctorId') doctorId: string, @CurrentActor() actor: Actor) {
+    assertSelfDoctor(actor, doctorId);
+    return this.queueCall.resetState(doctorId);
   }
 
   @Get(':doctorId/queue-group')

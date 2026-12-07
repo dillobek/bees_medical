@@ -2,15 +2,21 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { Clock, Check, X, CheckCircle, XCircle, AlertCircle, Phone, FileText, Pill, Banknote, BellRing, Megaphone, Plus, Trash2, Search, History, UserRound, ChevronLeft, ChevronRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { formatDayTitle, localDateKey } from '../../../components/panel/ui';
-import { getDoctorAppointments, updateAppointmentStatus, callDoctorAppointment, callNextDoctorAppointment, cancelDoctorAppointment, createDoctorPrescription, resolveAppointmentPatient, searchDoctorPatients, getDoctorPatientHistory, attachAppointmentPatient } from '../../../lib/api';
+import { getDoctorAppointments, updateAppointmentStatus, callDoctorAppointment, cancelDoctorAppointment, createDoctorPrescription, resolveAppointmentPatient, searchDoctorPatients, getDoctorPatientHistory, attachAppointmentPatient } from '../../../lib/api';
+
+import QueueCallerSheet, { reportQueueCall } from './QueueCallerSheet';
 
 const emptyMedicine = () => ({ name: '', dosage: '', frequency: '', duration: '' });
 
 interface AppointmentsTabProps {
   doctor: any;
+  /** Tashqaridan (masalan, navbat oynasidan) ro'yxatni yangilash signali. */
+  refreshSignal?: number;
+  /** Navbat chaqirish tugmasi boshqa joyda (masalan, Mini App sarlavhasida) bo'lsa — ro'yxat ustidagi panelni yashirish. */
+  hideQueueBar?: boolean;
 }
 
-export default function AppointmentsTab({ doctor }: AppointmentsTabProps) {
+export default function AppointmentsTab({ doctor, refreshSignal, hideQueueBar }: AppointmentsTabProps) {
   const [list, setList] = useState<any[]>([]);
   const [queueType, setQueueType] = useState<'ALL'|'ONLINE'|'OFFLINE'>('ALL');
   const [sortMode, setSortMode] = useState<'time'|'new'>('time');
@@ -18,6 +24,7 @@ export default function AppointmentsTab({ doctor }: AppointmentsTabProps) {
   const [loading, setLoading] = useState(false);
   const [updatingId, setUpdatingId] = useState('');
   const [callingId, setCallingId] = useState('');
+  const [queueOpen, setQueueOpen] = useState(false);
   const [lastNewAppointment, setLastNewAppointment] = useState<any>(null);
   const seenAppointmentIdsRef = useRef<Set<string>>(new Set());
   const initializedRef = useRef(false);
@@ -98,6 +105,10 @@ export default function AppointmentsTab({ doctor }: AppointmentsTabProps) {
     return () => clearInterval(interval);
   }, [isTodaySelected, load]);
 
+  useEffect(() => {
+    if (refreshSignal) void load({ silent: true });
+  }, [refreshSignal, load]);
+
   const changeStatus = async (appId: string, status: string) => {
     if (updatingId) return;
     setUpdatingId(appId);
@@ -113,38 +124,15 @@ export default function AppointmentsTab({ doctor }: AppointmentsTabProps) {
   };
 
   /* ── Navbatni chaqirish: Telegram guruhga va bemorga xabar ── */
-  const reportCall = (data: any) => {
-    const no = data?.queueNumber ? `№${data.queueNumber}` : 'Navbat';
-    const sent = data?.sent || {};
-    const targets = [sent.group && 'guruhga', sent.patient && 'bemorga'].filter(Boolean);
-    if (targets.length) toast.success(`${no} chaqirildi — ${targets.join(' va ')} xabar yuborildi`);
-    else if (!sent.groupLinked) toast(`${no} chaqirildi. Telegram guruh ulanmagan — Sozlamalar bo‘limidan ulang`, { icon: '⚠️' });
-    else toast(`${no} chaqirildi, lekin Telegram xabari yuborilmadi`, { icon: '⚠️' });
-  };
-
   const callPatient = async (appId: string) => {
     if (callingId) return;
     setCallingId(appId);
     try {
       const { data } = await callDoctorAppointment(doctor.id, appId);
-      reportCall(data);
+      reportQueueCall(data);
       await load({ silent: true });
     } catch (error: any) {
       toast.error(error?.response?.data?.message || 'Navbatni chaqirib bo‘lmadi');
-    } finally {
-      setCallingId('');
-    }
-  };
-
-  const callNext = async () => {
-    if (callingId) return;
-    setCallingId('next');
-    try {
-      const { data } = await callNextDoctorAppointment(doctor.id);
-      reportCall(data);
-      await load({ silent: true });
-    } catch (error: any) {
-      toast.error(error?.response?.data?.message || 'Keyingi navbatni chaqirib bo‘lmadi');
     } finally {
       setCallingId('');
     }
@@ -301,15 +289,16 @@ export default function AppointmentsTab({ doctor }: AppointmentsTabProps) {
         ))}
       </div>
 
-      {isTodaySelected && counts.pending > 0 && (
+      {isTodaySelected && !hideQueueBar && (
         <div className="flex flex-col gap-3 rounded-2xl border border-line bg-white px-4 py-3 sm:flex-row sm:items-center">
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-ink-900">Navbatni chaqirish</p>
-            <p className="text-xs text-ink-400">Telegram guruhga va bemorning o‘ziga bot orqali xabar boradi.</p>
+            <p className="text-sm font-semibold text-ink-900">Online navbat (1–100)</p>
+            <p className="text-xs text-ink-400">Raqamni tanlang yoki “Keyingi navbat”ni bosing — bot guruhga va bemorga xabar beradi.</p>
           </div>
-          <button type="button" disabled={!!callingId} onClick={() => void callNext()} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-ink-900 px-4 text-sm font-bold text-white hover:bg-ink-800 disabled:opacity-60"><Megaphone className="h-4 w-4" /> {callingId === 'next' ? 'Chaqirilmoqda…' : 'Keyingi navbat'}</button>
+          <button type="button" onClick={() => setQueueOpen(true)} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-ink-900 px-4 text-sm font-bold text-white hover:bg-ink-800"><Megaphone className="h-4 w-4" /> Navbatni chaqirish</button>
         </div>
       )}
+      <QueueCallerSheet doctorId={doctor.id} open={queueOpen} onClose={() => setQueueOpen(false)} onCalled={() => void load({ silent: true })} />
 
       {nextUp && (
         <div className="panel-hero flex flex-col gap-3 rounded-2xl px-5 py-4 text-white shadow-[0_14px_30px_-18px_rgba(28,28,28,0.6)] sm:flex-row sm:items-center">

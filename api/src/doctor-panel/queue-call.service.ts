@@ -10,6 +10,7 @@ export const NUMBERED_STATUSES = ['PENDING', 'ACCEPTED', 'COMPLETED', 'NO_SHOW']
 /** Chaqirish mumkin bo'lgan holatlar. */
 const CALLABLE = ['PENDING', 'ACCEPTED'];
 const LINK_TTL_SECONDS = 15 * 60;
+export const MAX_QUEUE = 100;
 export const QUEUE_LINK_PREFIX = 'bees:queue-group-link:';
 /** Shifokorning hali ishlatilmagan ulash havolasi bormi (panel shu bo'yicha kutadi). */
 export const QUEUE_LINK_PENDING_PREFIX = 'bees:queue-group-pending:';
@@ -94,79 +95,126 @@ export class QueueCallService {
     return { success: true };
   }
 
-  // ─── Navbatni chaqirish ────────────────────────────
+  // ─── Elektron navbat (1–100) ───────────────────────
 
-  async callNext(doctorId: string) {
-    const { key } = tashkentNow();
-    const list = await this.dayList(doctorId, key);
-    const numbers = assignQueueNumbers(list);
-    const next = list
-      .filter((a) => a.status === 'PENDING')
-      .sort((x, y) => (numbers.get(x.id) || 0) - (numbers.get(y.id) || 0))[0];
-    if (!next) throw new NotFoundException('Bugun chaqiriladigan navbat qolmadi');
-    return this.call(doctorId, next.id);
+  private stateKey(doctorId: string, day: string) {
+    return `bees:queue-state:${doctorId}:${day}`;
   }
 
+  private async readState(doctorId: string, day: string): Promise<{ current: number; called: number[] }> {
+    const raw = await this.redis.get(this.stateKey(doctorId, day));
+    if (!raw) return { current: 0, called: [] };
+    try {
+      const parsed = JSON.parse(raw);
+      return { current: Number(parsed.current) || 0, called: Array.isArray(parsed.called) ? parsed.called.map(Number) : [] };
+    } catch {
+      return { current: 0, called: [] };
+    }
+  }
+
+  /** Bugungi navbat holati: hozirgi raqam, chaqirilganlar va qaysi raqamda yozilgan bemor bor. */
+  async state(doctorId: string) {
+    const day = tashkentNow().key;
+    const [st, doctor, list] = await Promise.all([
+      this.readState(doctorId, day),
+      this.prisma.doctor.findUnique({ where: { id: doctorId }, select: { queueGroupChatId: true } }),
+      this.prisma.appointment.findMany({
+        where: { doctorId, date: new Date(day) },
+        select: { id: true, date: true, startTime: true, createdAt: true, status: true, bookingSource: true, patientName: true, user: { select: { firstName: true, lastName: true, telegramId: true } } },
+      }),
+    ]);
+    const numbers = assignQueueNumbers(list);
+    const booked = list
+      .filter((a) => numbers.has(a.id))
+      .map((a) => ({
+        number: numbers.get(a.id)!,
+        appointmentId: a.id,
+        name: shortName(a.patientName?.trim() || [a.user?.firstName, a.user?.lastName].filter(Boolean).join(' ') || 'Bemor'),
+        time: a.startTime,
+        status: a.status,
+        telegram: !!a.user?.telegramId,
+      }))
+      .sort((x, y) => x.number - y.number);
+    return {
+      date: day,
+      max: MAX_QUEUE,
+      current: st.current,
+      next: st.current < MAX_QUEUE ? st.current + 1 : null,
+      called: st.called,
+      booked,
+      groupLinked: !!doctor?.queueGroupChatId,
+    };
+  }
+
+  async resetState(doctorId: string) {
+    await this.redis.del(this.stateKey(doctorId, tashkentNow().key));
+    return this.state(doctorId);
+  }
+
+  /** "Keyingi navbat": oxirgi chaqirilgan raqamdan keyingisi. */
+  async callNext(doctorId: string) {
+    const st = await this.readState(doctorId, tashkentNow().key);
+    if (st.current >= MAX_QUEUE) throw new BadRequestException(`${MAX_QUEUE} ta navbat tugadi. Tartibni qaytadan boshlang`);
+    return this.callNumber(doctorId, st.current + 1);
+  }
+
+  /** Ro'yxatdagi navbat qatoridan chaqirish — uning raqami bo'yicha. */
   async call(doctorId: string, appointmentId: string) {
-    const appointment = await this.prisma.appointment.findFirst({
-      where: { id: appointmentId, doctorId },
-      include: { user: { select: { firstName: true, lastName: true, telegramId: true, language: true } } },
-    });
+    const appointment = await this.prisma.appointment.findFirst({ where: { id: appointmentId, doctorId }, select: { id: true, date: true, status: true } });
     if (!appointment) throw new NotFoundException('Navbat topilmadi');
     if (!CALLABLE.includes(appointment.status)) throw new BadRequestException('Bu navbatni chaqirib bo‘lmaydi (yakunlangan yoki bekor qilingan)');
     const day = appointment.date.toISOString().slice(0, 10);
     if (day !== tashkentNow().key) throw new BadRequestException('Faqat bugungi navbatni chaqirish mumkin');
+    const number = assignQueueNumbers(await this.dayList(doctorId, day)).get(appointment.id);
+    if (!number || number > MAX_QUEUE) throw new BadRequestException('Bu navbatga raqam berilmagan');
+    return this.callNumber(doctorId, number);
+  }
+
+  /** N-raqamni chaqirish: guruhga xabar + shu raqamda yozilgan bemorga bot orqali xabar. */
+  async callNumber(doctorId: string, number: number) {
+    if (!Number.isInteger(number) || number < 1 || number > MAX_QUEUE) throw new BadRequestException(`Raqam 1–${MAX_QUEUE} oralig‘ida bo‘lsin`);
+    const day = tashkentNow().key;
 
     // Tugma ketma-ket bosilsa guruhga bir xil xabar ko'p ketmasin.
-    const lock = await this.redis.getClient().set(`bees:queue-call:${appointmentId}`, '1', 'EX', 10, 'NX');
-    if (!lock) throw new HttpException('Bu navbat hozirgina chaqirildi. 10 soniyadan keyin qayta urinib ko‘ring', HttpStatus.TOO_MANY_REQUESTS);
+    const lock = await this.redis.getClient().set(`bees:queue-call:${doctorId}:${day}:${number}`, '1', 'EX', 10, 'NX');
+    if (!lock) throw new HttpException(`№${number} hozirgina chaqirildi. 10 soniyadan keyin qayta urinib ko‘ring`, HttpStatus.TOO_MANY_REQUESTS);
 
-    const numbers = assignQueueNumbers(await this.dayList(doctorId, day));
-    const queueNumber = numbers.get(appointment.id) ?? null;
+    const list = await this.prisma.appointment.findMany({
+      where: { doctorId, date: new Date(day) },
+      include: { user: { select: { firstName: true, lastName: true, telegramId: true, language: true } } },
+    });
+    const numbers = assignQueueNumbers(list);
+    const appointment = list.find((a) => numbers.get(a.id) === number) || null;
 
-    const updated =
-      appointment.status === 'PENDING'
-        ? await this.prisma.appointment.update({ where: { id: appointment.id }, data: { status: 'ACCEPTED' }, include: { user: true, diagnosis: true } })
-        : await this.prisma.appointment.findUniqueOrThrow({ where: { id: appointment.id }, include: { user: true, diagnosis: true } });
+    if (appointment?.status === 'PENDING') {
+      await this.prisma.appointment.update({ where: { id: appointment.id }, data: { status: 'ACCEPTED' } });
+    }
 
     const doctor = await this.doctorInfo(doctorId);
-    const fullName =
-      appointment.patientName?.trim() ||
-      [appointment.user?.firstName, appointment.user?.lastName].filter(Boolean).join(' ').trim() ||
-      'Bemor';
-    const no = queueNumber ? `№${queueNumber}` : '';
+    const fullName = appointment
+      ? appointment.patientName?.trim() || [appointment.user?.firstName, appointment.user?.lastName].filter(Boolean).join(' ').trim() || 'Bemor'
+      : null;
 
     // 1) Shifokor guruhi
     let group = false;
     if (doctor.queueGroupChatId) {
       const lines = [
-        `👤 ${escapeHtml(shortName(fullName))}`,
+        fullName ? `👤 ${escapeHtml(shortName(fullName))}` : '',
         `👨‍⚕️ ${escapeHtml(this.doctorLine(doctor))}`,
         doctor.room ? `🚪 Xona: <b>${escapeHtml(doctor.room)}</b>` : '',
-        `🕐 ${appointment.startTime}`,
       ].filter(Boolean);
-      group = await this.sendToGroup(doctor, `📢 <b>Navbat ${no}</b>\n\n${lines.join('\n')}`);
+      group = await this.sendToGroup(doctor, `📢 <b>Navbat №${number}</b>\n\n${lines.join('\n')}`);
     }
 
-    // 2) Bemorning o'ziga — bot orqali (navbat Telegram hisobiga bog'langan bo'lsa)
+    // 2) Shu raqamda yozilgan bemorning o'ziga — bot orqali
     let patient = false;
-    const tg = appointment.user?.telegramId;
-    if (tg) {
+    const tg = appointment?.user?.telegramId;
+    if (appointment && tg) {
       const ru = appointment.user?.language === 'RU';
       const doctorName = escapeHtml(`${doctor.lastName} ${doctor.firstName}`.trim());
       const body = ru
-        ? [
-            no ? `Номер очереди: <b>${no}</b>` : '',
-            `Пациент: ${escapeHtml(fullName)}`,
-            `Врач: ${doctorName}`,
-            doctor.room ? `Кабинет: <b>${escapeHtml(doctor.room)}</b>` : '',
-          ]
-        : [
-            no ? `Navbat raqami: <b>${no}</b>` : '',
-            `Bemor: ${escapeHtml(fullName)}`,
-            `Shifokor: ${doctorName}`,
-            doctor.room ? `Xona: <b>${escapeHtml(doctor.room)}</b>` : '',
-          ];
+        ? [`Номер очереди: <b>№${number}</b>`, `Пациент: ${escapeHtml(fullName || '')}`, `Врач: ${doctorName}`, doctor.room ? `Кабинет: <b>${escapeHtml(doctor.room)}</b>` : '']
+        : [`Navbat raqami: <b>№${number}</b>`, `Bemor: ${escapeHtml(fullName || '')}`, `Shifokor: ${doctorName}`, doctor.room ? `Xona: <b>${escapeHtml(doctor.room)}</b>` : ''];
       const text = [
         ru ? '🔔 <b>Ваша очередь подошла!</b>' : '🔔 <b>Navbatingiz keldi!</b>',
         body.filter(Boolean).join('\n'),
@@ -177,7 +225,18 @@ export class QueueCallService {
       if (!result.ok) this.logger.warn(`Bemorga navbat xabari yuborilmadi (${appointment.id}): ${result.error}`);
     }
 
-    return { appointment: { ...updated, queueNumber }, queueNumber, sent: { group, patient, groupLinked: !!doctor.queueGroupChatId } };
+    // Holatni saqlash: hozirgi raqam = chaqirilgan raqam, "Keyingi" shundan davom etadi.
+    const st = await this.readState(doctorId, day);
+    const called = Array.from(new Set([...st.called, number])).sort((a, b) => a - b);
+    await this.redis.set(this.stateKey(doctorId, day), JSON.stringify({ current: number, called }), 2 * 24 * 3600);
+
+    return {
+      queueNumber: number,
+      appointmentId: appointment?.id ?? null,
+      patientName: fullName ? shortName(fullName) : null,
+      sent: { group, patient, groupLinked: !!doctor.queueGroupChatId, hasPatient: !!appointment },
+      state: await this.state(doctorId),
+    };
   }
 
   // ─── Yordamchilar ──────────────────────────────────

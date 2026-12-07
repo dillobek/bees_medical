@@ -10,7 +10,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
   ArrowLeftRight, BadgeDollarSign, Bot, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, FileText,
-  History, LayoutGrid, LogOut, MessageCircle, Settings, UserPlus, Users,
+  History, LayoutGrid, LogOut, Megaphone, MessageCircle, Settings, UserPlus, Users,
 } from "lucide-react";
 import AppointmentsTab from "./components/AppointmentsTab";
 import AddPatientTab from "./components/AddPatientTab";
@@ -24,6 +24,7 @@ import PrescriptionsTab from "./components/PrescriptionsTab";
 import JarvisTab from "./components/JarvisTab";
 import PaidServicesTab from "./components/PaidServicesTab";
 import MedicalHistoryTab from "./components/MedicalHistoryTab";
+import QueueCallerSheet from "./components/QueueCallerSheet";
 import { formatWeekdayDate } from "../../lib/uzDate";
 
 export type DoctorTab = "appointments" | "medicalHistory" | "jarvis" | "prescriptions" | "questions" | "consultations" | "subscriptions" | "paidServices" | "addPatient" | "schedule" | "timeoff" | "settings";
@@ -72,6 +73,8 @@ export default function MobileDoctorShell({ doctor, tab, onTab, onBackToUser, on
   const section = SECTION_OF[tab] ?? "today";
   // "Ko'proq" bo'limida avval katalog ko'rinadi; element bosilganda ichki sahifa ochiladi.
   const [moreDetail, setMoreDetail] = useState(section === "more");
+  const [queueOpen, setQueueOpen] = useState(false);
+  const [queueRefresh, setQueueRefresh] = useState(0);
 
   useEffect(() => {
     const tg = (window as any).Telegram?.WebApp;
@@ -124,17 +127,23 @@ export default function MobileDoctorShell({ doctor, tab, onTab, onBackToUser, on
             </div>
             <h1 className="mt-4 text-[28px] font-bold leading-[1.1] tracking-[-0.03em]">{greeting()}, {firstName}</h1>
             <p className="mt-0.5 text-sm text-[#bdbdb6]">{today}{place ? ` · ${place}` : ""}</p>
-            <div className="mt-5 grid grid-cols-3 gap-2">
-              {([["addPatient", UserPlus, "Bemor qo‘shish"], ["prescriptions", FileText, "Retsept"], ["medicalHistory", History, "Tarix"]] as const).map(([key, Icon, label]) => (
-                <button key={key} type="button" onClick={() => openMore(key)} className="flex flex-col items-start gap-2 rounded-[16px_16px_16px_4px] bg-white/[.08] p-3 text-left text-[13px] font-semibold active:bg-white/15">
-                  <Icon className="h-5 w-5 text-primary-400" />{label}
+            <div className="mt-5 grid grid-cols-4 gap-2">
+              {([["addPatient", UserPlus, "Bemor qo‘shish"], ["queue", Megaphone, "Online navbat"], ["prescriptions", FileText, "Retsept"], ["medicalHistory", History, "Tarix"]] as const).map(([key, Icon, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => (key === "queue" ? setQueueOpen(true) : openMore(key))}
+                  className={`flex flex-col items-start gap-2 rounded-[16px_16px_16px_4px] p-3 text-left text-[13px] font-semibold leading-tight ${key === "queue" ? "bg-primary-400 text-[#1e1e1e] active:bg-primary-300" : "bg-white/[.08] active:bg-white/15"}`}
+                >
+                  <Icon className={`h-5 w-5 ${key === "queue" ? "text-[#1e1e1e]" : "text-primary-400"}`} />{label}
                 </button>
               ))}
             </div>
           </section>
           <div className="px-4 pt-5">
-            <AppointmentsTab doctor={doctor} />
+            <AppointmentsTab doctor={doctor} hideQueueBar refreshSignal={queueRefresh} />
           </div>
+          <QueueCallerSheet doctorId={doctor.id} open={queueOpen} onClose={() => setQueueOpen(false)} onCalled={() => setQueueRefresh((n) => n + 1)} />
         </>
       )}
 
