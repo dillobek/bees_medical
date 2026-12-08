@@ -16,6 +16,10 @@ import { CreateSpecialtyDto } from './dto/create-specialty.dto';
 import { UpdateSpecialtyDto } from './dto/update-specialty.dto';
 import * as bcrypt from 'bcrypt';
 import { randomUUID } from 'crypto';
+import { Prisma } from '@prisma/client';
+
+const DASHBOARD_ROLES = ['CLINIC_ADMIN', 'DIRECTOR'];
+const DASHBOARD_ACCOUNT_LIMIT = 2;
 
 @Injectable()
 export class AdminService {
@@ -238,6 +242,18 @@ export class AdminService {
     return rows.map((row) => this.normalizeCrmAccount(row));
   }
 
+  private async assertDashboardAccountSlot(tx: Prisma.TransactionClient, clinicId: string) {
+    // Serialize seat allocation for this clinic across API workers.
+    const clinics = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM clinics WHERE id = ${clinicId} FOR UPDATE`;
+    if (!clinics.length) throw new NotFoundException('Klinika topilmadi');
+    const count = await tx.clinic_crm_accounts.count({
+      where: { clinicId, isActive: true, role: { in: DASHBOARD_ROLES, mode: 'insensitive' } },
+    });
+    if (count >= DASHBOARD_ACCOUNT_LIMIT) {
+      throw new ConflictException('Asosiy CRM paneli uchun klinikada ko‘pi bilan 2 ta faol boshqaruvchi yoki direktor hisobi bo‘lishi mumkin');
+    }
+  }
+
   async createCrmAccount(dto: { clinicId: string; username: string; password: string; firstName?: string; lastName?: string; phone?: string; role?: string; permissions?: string[]; isActive?: boolean }) {
     const username = dto.username?.trim();
     if (!dto.clinicId || !username || !dto.password) throw new BadRequestException('Klinika, CRM login va parol talab qilinadi');
@@ -247,12 +263,18 @@ export class AdminService {
     const duplicate = await this.prisma.$queryRawUnsafe<Array<{ id: string }>>('SELECT id FROM clinic_crm_accounts WHERE LOWER(username) = LOWER($1) LIMIT 1', username);
     if (duplicate[0]) throw new ConflictException('Bu username allaqachon band');
     const id = randomUUID();
-    await this.prisma.$executeRawUnsafe(
-      `INSERT INTO clinic_crm_accounts (id, "clinicId", username, password, "firstName", "lastName", phone, role, permissions, "isActive", "mustChangePassword", "createdAt", "updatedAt")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, false, NOW(), NOW())`,
-      id, dto.clinicId, username, await bcrypt.hash(dto.password, 12), dto.firstName?.trim() || username,
-      dto.lastName?.trim() || null, dto.phone?.trim() || null, this.normalizeCrmRole(dto.role), JSON.stringify(dto.permissions || []), dto.isActive !== false,
-    );
+    const role = this.normalizeCrmRole(dto.role);
+    const isActive = dto.isActive !== false;
+    const password = await bcrypt.hash(dto.password, 12);
+    await this.prisma.$transaction(async (tx) => {
+      if (isActive && DASHBOARD_ROLES.includes(role)) await this.assertDashboardAccountSlot(tx, dto.clinicId);
+      await tx.$executeRawUnsafe(
+        `INSERT INTO clinic_crm_accounts (id, "clinicId", username, password, "firstName", "lastName", phone, role, permissions, "isActive", "mustChangePassword", "createdAt", "updatedAt")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, false, NOW(), NOW())`,
+        id, dto.clinicId, username, password, dto.firstName?.trim() || username,
+        dto.lastName?.trim() || null, dto.phone?.trim() || null, role, JSON.stringify(dto.permissions || []), isActive,
+      );
+    });
     return this.getCrmAccountById(id);
   }
 
@@ -267,16 +289,29 @@ export class AdminService {
     if (username && !/^[a-zA-Z0-9._-]{3,64}$/.test(username)) throw new BadRequestException('CRM login formati noto‘g‘ri');
     if (dto.clinicId) await this.findClinicById(dto.clinicId);
     const password = dto.password ? await bcrypt.hash(dto.password, 12) : null;
-    await this.prisma.$executeRawUnsafe(
-      `UPDATE clinic_crm_accounts SET
-         "clinicId" = COALESCE($1, "clinicId"), username = COALESCE($2, username), password = COALESCE($3, password),
-         "firstName" = COALESCE($4, "firstName"), "lastName" = COALESCE($5, "lastName"), phone = COALESCE($6, phone),
-         role = COALESCE($7, role), permissions = COALESCE($8::jsonb, permissions),
-         "isActive" = CASE WHEN $9::boolean IS NULL THEN "isActive" ELSE $9 END, "updatedAt" = NOW()
-       WHERE id = $10`,
-      dto.clinicId || null, username || null, password, dto.firstName?.trim() || null, dto.lastName?.trim() || null,
-      dto.phone?.trim() || null, dto.role ? this.normalizeCrmRole(dto.role) : null, dto.permissions === undefined ? null : JSON.stringify(dto.permissions), dto.isActive ?? null, id,
-    );
+    const role = dto.role ? this.normalizeCrmRole(dto.role) : null;
+    await this.prisma.$transaction(async (tx) => {
+      const [current] = await tx.$queryRaw<Array<{ clinicId: string; role: string; isActive: boolean }>>`
+        SELECT "clinicId", role, "isActive" FROM clinic_crm_accounts WHERE id = ${id} FOR UPDATE
+      `;
+      if (!current) throw new NotFoundException('CRM kabineti topilmadi');
+      const clinicId = dto.clinicId || current.clinicId;
+      const alreadyAllocated = current.isActive && DASHBOARD_ROLES.includes(current.role.toUpperCase());
+      const needsSlot = (dto.isActive ?? current.isActive) && DASHBOARD_ROLES.includes(role ?? current.role.toUpperCase());
+      if (needsSlot && (!alreadyAllocated || clinicId !== current.clinicId)) {
+        await this.assertDashboardAccountSlot(tx, clinicId);
+      }
+      await tx.$executeRawUnsafe(
+        `UPDATE clinic_crm_accounts SET
+           "clinicId" = COALESCE($1, "clinicId"), username = COALESCE($2, username), password = COALESCE($3, password),
+           "firstName" = COALESCE($4, "firstName"), "lastName" = COALESCE($5, "lastName"), phone = COALESCE($6, phone),
+           role = COALESCE($7, role), permissions = COALESCE($8::jsonb, permissions),
+           "isActive" = CASE WHEN $9::boolean IS NULL THEN "isActive" ELSE $9 END, "updatedAt" = NOW()
+         WHERE id = $10`,
+        dto.clinicId || null, username || null, password, dto.firstName?.trim() || null, dto.lastName?.trim() || null,
+        dto.phone?.trim() || null, role, dto.permissions === undefined ? null : JSON.stringify(dto.permissions), dto.isActive ?? null, id,
+      );
+    });
     return this.getCrmAccountById(id);
   }
 
@@ -466,6 +501,7 @@ export class AdminService {
       throw new UnauthorizedException('Login yoki parol xato');
     }
     await this.attempts.reset('crm', identifier);
+    if (DASHBOARD_ROLES.includes(String(account.role).toUpperCase())) return this.completeCrmLogin(account);
     if (!account.telegramId) {
       const linkId = randomUUID();
       await this.redis.set(`bees:crm-link:${linkId}`, JSON.stringify({ accountId: account.id }), 10 * 60);
@@ -507,8 +543,12 @@ export class AdminService {
       challenge.actorId,
     );
     if (!rows[0]) throw new NotFoundException('CRM profili topilmadi');
-    await this.prisma.$executeRawUnsafe('UPDATE clinic_crm_accounts SET "lastLoginAt" = NOW(), "updatedAt" = NOW() WHERE id = $1', challenge.actorId);
-    const response = this.crmResponse(rows[0]);
+    return this.completeCrmLogin(rows[0]);
+  }
+
+  private async completeCrmLogin(account: any) {
+    await this.prisma.$executeRawUnsafe('UPDATE clinic_crm_accounts SET "lastLoginAt" = NOW(), "updatedAt" = NOW() WHERE id = $1', account.id);
+    const response = this.crmResponse(account);
     const role = AdminService.CRM_ROLES.includes(String(response.role).toUpperCase() as ActorRole)
       ? (String(response.role).toUpperCase() as ActorRole)
       : 'RECEPTIONIST';

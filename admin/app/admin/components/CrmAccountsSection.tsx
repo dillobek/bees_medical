@@ -57,6 +57,7 @@ export default function CrmAccountsSection() {
 
   return (
     <div className="space-y-4">
+      <p className="text-sm text-ink-500">Asosiy CRM paneli uchun har klinikada ko‘pi bilan 2 ta faol Boshqaruvchi yoki Direktor hisobi bo‘lishi mumkin.</p>
       <Toolbar search={query} onSearch={setQuery} placeholder="Ism, username, telefon yoki klinika"
         filters={<>
           <FilterSelect label="Klinika" value={clinic} onChange={setClinic} options={[{ value: "", label: "Barcha klinikalar" }, ...clinics.map((c) => ({ value: c.id, label: c.nameUz }))]} />

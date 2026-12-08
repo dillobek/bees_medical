@@ -72,7 +72,7 @@ export class AdminController {
   @Public()
   @RateLimit({ limit: 10, windowSec: 15 * 60, bucket: 'login' })
   @Post('login/crm')
-  @ApiOperation({ summary: 'Clinic CRM login with Telegram OTP' })
+  @ApiOperation({ summary: 'Clinic CRM login; Telegram OTP for non-dashboard roles' })
   loginCrm(@Body() body: LoginDto) {
     return this.adminService.loginCrm(body.username ?? body.phone ?? '', body.password);
   }
