@@ -9,6 +9,7 @@ import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common'
 export class SmsService {
   private readonly logger = new Logger(SmsService.name);
   private readonly baseUrl = process.env.ESKIZ_BASE_URL || 'https://notify.eskiz.uz/api';
+  private readonly timeoutMs = Number(process.env.ESKIZ_TIMEOUT_MS) || 15000;
   private token: string | null = null;
 
   isConfigured(): boolean {
@@ -22,6 +23,7 @@ export class SmsService {
         this.logger.warn(`[DEV] SMS sozlanmagan. ${phone.slice(0, 6)}***: ${message}`);
         return;
       }
+      this.logger.error('Eskiz sozlanmagan: ESKIZ_EMAIL / ESKIZ_PASSWORD API konteynerida yo‘q');
       throw new ServiceUnavailableException('SMS xizmati hozir sozlanmagan');
     }
 
@@ -30,10 +32,12 @@ export class SmsService {
       this.token = null;
       response = await this.post(phone, message);
     }
+    const text = await response.text().catch(() => '');
     if (!response.ok) {
-      this.logger.warn(`Eskiz SMS failed: status ${response.status}`);
+      this.logger.warn(`Eskiz SMS rad etildi: status ${response.status} ${SmsService.short(text)}`);
       throw new ServiceUnavailableException('SMS yuborib bo‘lmadi. Birozdan keyin qayta urinib ko‘ring');
     }
+    this.logger.log(`Eskiz SMS qabul qildi: ${phone.slice(0, 6)}*** ${SmsService.short(text)}`);
   }
 
   private async post(phone: string, message: string) {
@@ -42,11 +46,7 @@ export class SmsService {
     body.append('mobile_phone', phone.replace(/^\+/, ''));
     body.append('message', message);
     body.append('from', process.env.ESKIZ_FROM || '4546');
-    return fetch(`${this.baseUrl}/message/sms/send`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${token}` },
-      body,
-    });
+    return this.request('message/sms/send', { method: 'POST', headers: { authorization: `Bearer ${token}` }, body });
   }
 
   private async getToken(): Promise<string> {
@@ -54,14 +54,35 @@ export class SmsService {
     const body = new FormData();
     body.append('email', process.env.ESKIZ_EMAIL as string);
     body.append('password', process.env.ESKIZ_PASSWORD as string);
-    const response = await fetch(`${this.baseUrl}/auth/login`, { method: 'POST', body });
-    const json: any = response.ok ? await response.json().catch(() => null) : null;
-    const token = json?.data?.token;
-    if (!token) {
-      this.logger.warn(`Eskiz auth failed: status ${response.status}`);
+    const response = await this.request('auth/login', { method: 'POST', body });
+    const text = await response.text().catch(() => '');
+    let token: string | undefined;
+    try {
+      token = JSON.parse(text)?.data?.token;
+    } catch {
+      token = undefined;
+    }
+    if (!response.ok || !token) {
+      // Javobda token bo'lsa ham logga yozilmaydi: bu yerga faqat muvaffaqiyatsiz holat tushadi.
+      this.logger.warn(`Eskiz login rad etildi: status ${response.status} ${SmsService.short(text)}`);
       throw new ServiceUnavailableException('SMS xizmatiga ulanib bo‘lmadi');
     }
     this.token = token;
     return token;
+  }
+
+  /** Eskiz javob bermasa so'rov osilib qolmasin: timeout va tarmoq xatosi logga yoziladi. */
+  private async request(path: string, init: RequestInit): Promise<Response> {
+    try {
+      return await fetch(`${this.baseUrl}/${path}`, { ...init, signal: AbortSignal.timeout(this.timeoutMs) });
+    } catch (error: any) {
+      const reason = error?.name === 'TimeoutError' ? `${this.timeoutMs} ms ichida javob yo‘q` : `${error?.message ?? error} ${error?.cause?.code ?? ''}`;
+      this.logger.error(`Eskiz ${path} ga ulanib bo‘lmadi: ${reason}`);
+      throw new ServiceUnavailableException('SMS xizmati javob bermayapti. Birozdan keyin qayta urinib ko‘ring');
+    }
+  }
+
+  private static short(text: string): string {
+    return text.replace(/\s+/g, ' ').slice(0, 300);
   }
 }
