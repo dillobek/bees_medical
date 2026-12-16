@@ -18,6 +18,26 @@
 const crypto = require('crypto');
 const readline = require('readline');
 
+// Lokal ishga tushirilganda API_URL / API_KEY_MOBILE ni api/.env dan olish (git'ga tushmaydi).
+// Muhitda berilgan qiymat ustun turadi. Konteyner ichida (node - < skript) bu fayl yo'q — o'tkazib yuboriladi.
+(function loadLocalEnv() {
+  if (!__filename || __filename === '[stdin]') return;
+  const file = require('path').join(__dirname, '..', 'api', '.env');
+  let text;
+  try {
+    text = require('fs').readFileSync(file, 'utf8');
+  } catch {
+    return;
+  }
+  for (const line of text.split(/\r?\n/)) {
+    const m = line.match(/^\s*(API_URL|API_KEY_MOBILE)\s*=\s*(.*?)\s*$/);
+    if (!m || process.env[m[1]]) continue;
+    let v = m[2];
+    if (/^'.*'$/.test(v) || /^".*"$/.test(v)) v = v.slice(1, -1);
+    process.env[m[1]] = v;
+  }
+})();
+
 const API_URL = (process.env.API_URL || 'http://127.0.0.1:4000/api').replace(/\/+$/, '');
 const KEY = process.env.NO_KEY ? '' : (process.env.API_KEY_MOBILE || '').trim();
 const fp = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 12);
