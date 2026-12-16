@@ -11,8 +11,10 @@ import {
   RateLimit,
   Roles,
   TelegramInitDataDto,
+  VerifyOtpDto,
   assertSelfUser,
 } from '../common/security';
+import { PhoneAuthRegisterDto, PhoneAuthStartDto } from './dto/phone-auth.dto';
 
 @ApiTags('Users')
 @ApiBearerAuth()
@@ -27,6 +29,32 @@ export class UsersController {
   @ApiOperation({ summary: 'Login via signed Telegram WebApp initData' })
   authTelegram(@Body() dto: TelegramInitDataDto) {
     return this.usersService.authByTelegram(dto.initData);
+  }
+
+  // ─── Telefon + SMS kod (Telegram'dagidek: kirish va ro'yxatdan o'tish bitta oqim) ───
+
+  @Public()
+  @RateLimit({ limit: 5, windowSec: 10 * 60, bucket: 'user-phone-start' })
+  @Post('auth/phone/start')
+  @ApiOperation({ summary: 'Mobil ilova: telefon raqamga SMS kod yuborish (login yoki register)' })
+  phoneAuthStart(@Body() dto: PhoneAuthStartDto) {
+    return this.usersService.startPhoneAuth(dto.phone, dto.mode);
+  }
+
+  @Public()
+  @RateLimit({ limit: 15, windowSec: 15 * 60, bucket: 'otp-verify' })
+  @Post('auth/phone/verify')
+  @ApiOperation({ summary: 'SMS kodni tekshirish: mavjud raqam — token, yangi raqam — registrationToken' })
+  phoneAuthVerify(@Body() dto: VerifyOtpDto) {
+    return this.usersService.verifyPhoneAuth(dto.challengeId, dto.code);
+  }
+
+  @Public()
+  @RateLimit({ limit: 10, windowSec: 10 * 60, bucket: 'user-register' })
+  @Post('auth/phone/register')
+  @ApiOperation({ summary: 'Yangi raqam uchun profil yaratish (registrationToken bilan)' })
+  phoneAuthRegister(@Body() dto: PhoneAuthRegisterDto) {
+    return this.usersService.registerByPhone(dto);
   }
 
   @Public()

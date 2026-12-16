@@ -3,6 +3,7 @@ import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { PrismaService } from './prisma.service';
 import { RedisService } from './redis.service';
 import { LoginOtpService } from './login-otp.service';
+import { SmsService } from './sms.service';
 import { TokenService } from './security/token.service';
 import { LoginAttemptsService } from './security/login-attempts.service';
 import { RateLimitGuard } from './security/rate-limit.guard';
@@ -16,6 +17,7 @@ import { SanitizeResponseInterceptor } from './security/sanitize.interceptor';
     PrismaService,
     RedisService,
     LoginOtpService,
+    SmsService,
     TokenService,
     LoginAttemptsService,
     // Tartib muhim: avval ilova kaliti, keyin rate-limit, keyin autentifikatsiya.
@@ -24,6 +26,6 @@ import { SanitizeResponseInterceptor } from './security/sanitize.interceptor';
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_INTERCEPTOR, useClass: SanitizeResponseInterceptor },
   ],
-  exports: [PrismaService, RedisService, LoginOtpService, TokenService, LoginAttemptsService],
+  exports: [PrismaService, RedisService, LoginOtpService, SmsService, TokenService, LoginAttemptsService],
 })
 export class CommonModule {}

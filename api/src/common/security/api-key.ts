@@ -9,9 +9,20 @@ import { createHash, timingSafeEqual } from 'crypto';
  * Kalitlar faqat serverda saqlanadi (Next.js ilovalarning server qismi va bot),
  * brauzerga hech qachon chiqmaydi. Kaliti yo'q yoki noto'g'ri so'rov rad etiladi.
  */
-export type ApiClient = 'frontend' | 'webapp' | 'admin' | 'bot';
+export type ApiClient = 'frontend' | 'webapp' | 'admin' | 'bot' | 'mobile';
 
-export const API_CLIENTS: ApiClient[] = ['frontend', 'webapp', 'admin', 'bot'];
+export const API_CLIENTS: ApiClient[] = ['frontend', 'webapp', 'admin', 'bot', 'mobile'];
+
+/**
+ * Production'da albatta o'rnatilishi kerak bo'lgan kalitlar. Mobil ilova kaliti ixtiyoriy
+ * (ilova chiqmaguncha bo'sh bo'lishi mumkin — u holda telefon + SMS kirish yopiq).
+ * Eslatma: mobil ilova kaliti ilova ichida bo'ladi va to'liq sir emas — u faqat qaysi klient
+ * ekanini ajratadi; asosiy himoya OTP limitlari va rate-limit.
+ */
+export const REQUIRED_API_CLIENTS: ApiClient[] = ['frontend', 'webapp', 'admin', 'bot'];
+
+/** Telefon + SMS kod bilan kirish — faqat mobil ilova uchun. */
+export const MOBILE_ONLY_PREFIXES = ['users/auth/phone/'];
 
 export const API_KEY_HEADER = 'x-api-key';
 
@@ -21,6 +32,7 @@ export const API_KEY_ENV: Record<ApiClient, string> = {
   webapp: 'API_KEY_WEBAPP',
   admin: 'API_KEY_ADMIN',
   bot: 'API_KEY_BOT',
+  mobile: 'API_KEY_MOBILE',
 };
 
 export const MIN_API_KEY_LENGTH = 32;
@@ -40,18 +52,20 @@ export const API_CLIENT_SCOPES: Record<ApiClient, { allow?: string[]; deny?: str
   // tv.bees.uz ham shu ilovada: TV ekranlari (token bilan) va shifokor rasmlari.
   frontend: { allow: ['consultations/lead-forms/', 'click/prepare/', 'click/complete/', 'tv/', 'media/doctor/', 'media/tv/'] },
   // Telegram Mini App: bemor va shifokor endpointlari. Klinika/founder panellari yopiq.
-  webapp: { deny: ['internal/', 'admin/', 'nurse-panel/', 'ai-agent/admin'] },
+  webapp: { deny: ['internal/', 'admin/', 'nurse-panel/', 'ai-agent/admin', ...MOBILE_ONLY_PREFIXES] },
   // Admin, shifokor, hamshira va AI panellari.
-  admin: { deny: ['internal/'] },
+  admin: { deny: ['internal/', ...MOBILE_ONLY_PREFIXES] },
   // Telegram bot: faqat o'zining ichki endpointlari.
   bot: { allow: ['internal/bot/'] },
+  // Mobil ilova (iOS/Android): bemor va shifokor endpointlari + telefon/SMS kirish.
+  mobile: { deny: ['internal/', 'admin/', 'nurse-panel/', 'ai-agent/admin'] },
 };
 
 /** Qaysi klient qaysi rolli tokenlarni ishlata oladi. */
 export function isRoleAllowedForClient(client: ApiClient | undefined, role: string): boolean {
   if (!client) return true;
   // Mini App: bemorlar va Telegram orqali kirgan shifokorlar (Profil -> Shifokor paneli).
-  if (client === 'webapp') return role === 'USER' || role === 'DOCTOR';
+  if (client === 'webapp' || client === 'mobile') return role === 'USER' || role === 'DOCTOR';
   if (client === 'admin') return role !== 'USER';
   if (client === 'bot') return false; // bot JWT ishlatmaydi
   return true; // frontend — faqat ochiq endpointlar
@@ -110,6 +124,7 @@ export function apiKeyConfigProblems(env: NodeJS.ProcessEnv = process.env): stri
   for (const client of API_CLIENTS) {
     const name = API_KEY_ENV[client];
     const value = (env[name] || '').trim();
+    if (!value && !REQUIRED_API_CLIENTS.includes(client)) continue;
     if (value.length < MIN_API_KEY_LENGTH) problems.push(`${name} (kamida ${MIN_API_KEY_LENGTH} belgi)`);
     else if (seen.has(value)) problems.push(`${name} (boshqa kalit bilan bir xil bo'lmasligi kerak)`);
     seen.add(value);

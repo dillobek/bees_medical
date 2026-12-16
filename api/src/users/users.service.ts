@@ -1,6 +1,10 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import { PrismaService } from '../common/prisma.service';
+import { RedisService } from '../common/redis.service';
+import { LoginOtpService } from '../common/login-otp.service';
 import { CreateUserDto } from './dto/create-user.dto';
+import { PhoneAuthMode, PhoneAuthRegisterDto } from './dto/phone-auth.dto';
 import { CreateChildDto } from './dto/user-extra.dto';
 import { BillingService } from '../billing/billing.service';
 import { Gender } from '@prisma/client';
@@ -13,6 +17,8 @@ export class UsersService {
     private readonly prisma: PrismaService,
     private readonly tokens: TokenService,
     private readonly billing: BillingService,
+    private readonly otp: LoginOtpService,
+    private readonly redis: RedisService,
   ) {}
 
   private withToken(user: any) {
@@ -32,6 +38,83 @@ export class UsersService {
     const { user: tgUser } = verifyTelegramInitData(initData);
     const user = await this.prisma.user.findUnique({ where: { telegramId: BigInt(tgUser.id) } });
     if (!user) throw new NotFoundException('Foydalanuvchi ro‘yxatdan o‘tmagan');
+    return this.withToken(user);
+  }
+
+  // ─── Telefon + SMS kod ─────────────────────────────
+
+  private readonly registrationTtlSeconds = 15 * 60;
+
+  /**
+   * Mobil ilova. SMS yuborishdan oldin raqam tekshiriladi:
+   * - register: raqam bazada bor (masalan, bot orqali ro'yxatdan o'tgan) → 409 PHONE_EXISTS, ilova login sahifasiga o'tadi;
+   * - login: raqam bazada yo'q → 404 PHONE_NOT_REGISTERED, ilova register sahifasiga o'tadi.
+   * Shunda keraksiz SMS yuborilmaydi. (Raqam borligi shu tarzda bilinadi — rate-limit bilan cheklangan.)
+   */
+  async startPhoneAuth(phone: string, mode: PhoneAuthMode) {
+    const existing = await this.prisma.user.findUnique({ where: { phone }, select: { id: true, isBlocked: true } });
+    if (mode === 'register' && existing) {
+      throw new ConflictException({
+        statusCode: 409,
+        code: 'PHONE_EXISTS',
+        redirect: 'login',
+        message: 'Bu raqam allaqachon ro‘yxatdan o‘tgan. Iltimos, tizimga kiring',
+      });
+    }
+    if (mode === 'login' && !existing) {
+      throw new NotFoundException({
+        statusCode: 404,
+        code: 'PHONE_NOT_REGISTERED',
+        redirect: 'register',
+        message: 'Bu raqam ro‘yxatdan o‘tmagan. Iltimos, ro‘yxatdan o‘ting',
+      });
+    }
+    if (existing?.isBlocked) throw new ForbiddenException('Hisobingiz bloklangan. Qo‘llab-quvvatlash xizmatiga murojaat qiling');
+    const challenge = await this.otp.issueSms({ phone, purpose: 'phone-login', kind: mode });
+    return { ...challenge, mode };
+  }
+
+  /**
+   * Mavjud raqam → darhol kirish (token). Yangi raqam → registrationToken (15 daqiqa),
+   * u bilan auth/phone/register orqali profil yaratiladi.
+   */
+  async verifyPhoneAuth(challengeId: string, code: string) {
+    const { actorType, actorId: phone } = await this.otp.consume(challengeId, code, 'phone-login');
+    if (actorType !== 'PHONE') throw new UnauthorizedException('Kod noto‘g‘ri');
+
+    const user = await this.prisma.user.findUnique({ where: { phone } });
+    if (user) {
+      if (user.isBlocked) throw new ForbiddenException('Hisobingiz bloklangan. Qo‘llab-quvvatlash xizmatiga murojaat qiling');
+      return { needsProfile: false, ...this.withToken(user) };
+    }
+
+    const registrationToken = randomUUID();
+    await this.redis.set(`bees:phone-reg:${registrationToken}`, phone, this.registrationTtlSeconds);
+    return { needsProfile: true, registrationToken, phone, expiresIn: this.registrationTtlSeconds };
+  }
+
+  async registerByPhone(dto: PhoneAuthRegisterDto) {
+    const key = `bees:phone-reg:${dto.registrationToken}`;
+    const phone = await this.redis.getClient().getdel(key);
+    if (!phone) throw new UnauthorizedException('Ro‘yxatdan o‘tish muddati tugagan. Raqamni qayta tasdiqlang');
+
+    // Shu orada boshqa qurilmada ro'yxatdan o'tgan bo'lsa — raqam tasdiqlangan, shunchaki kiritamiz.
+    const existing = await this.prisma.user.findUnique({ where: { phone } });
+    if (existing) {
+      if (existing.isBlocked) throw new ForbiddenException('Hisobingiz bloklangan. Qo‘llab-quvvatlash xizmatiga murojaat qiling');
+      return this.withToken(existing);
+    }
+
+    const user = await this.prisma.user.create({
+      data: {
+        phone,
+        firstName: dto.firstName.trim(),
+        ...(dto.lastName?.trim() ? { lastName: dto.lastName.trim() } : {}),
+        ...(dto.birthDate ? { birthDate: new Date(dto.birthDate) } : {}),
+        ...(dto.gender ? { gender: dto.gender } : {}),
+        ...(dto.language ? { language: dto.language } : {}),
+      },
+    });
     return this.withToken(user);
   }
 

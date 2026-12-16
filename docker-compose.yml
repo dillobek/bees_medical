@@ -58,6 +58,13 @@ services:
       # TV ovozli e'lonlari (UzbekVoice, Lola): "…navbat egasi, … xonaga keling". Kalit /opt/bees/.env da.
       UZBEKVOICE_API_KEY: ${UZBEKVOICE_API_KEY:-}
       UZBEKVOICE_MODEL: ${UZBEKVOICE_MODEL:-lola}
+      # Bemor telefon + SMS kod bilan kirishi — faqat mobil ilova (Eskiz.uz). Kalitlar /opt/bees/.env da.
+      API_KEY_MOBILE: ${API_KEY_MOBILE:-}
+      ESKIZ_EMAIL: ${ESKIZ_EMAIL:-}
+      ESKIZ_PASSWORD: ${ESKIZ_PASSWORD:-}
+      ESKIZ_FROM: ${ESKIZ_FROM:-4546}
+      SMS_OTP_TEMPLATE_LOGIN: ${SMS_OTP_TEMPLATE_LOGIN:-}
+      SMS_OTP_TEMPLATE_REGISTER: ${SMS_OTP_TEMPLATE_REGISTER:-}
     volumes:
       - api-uploads:/app/uploads
     ports:

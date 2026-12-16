@@ -70,6 +70,20 @@ describe('api-key helpers', () => {
     expect(isPathAllowedForClient('frontend', 'doctor-panel/x/tv')).toBe(false);
   });
 
+  it('phone + SMS auth is open to the mobile app only', () => {
+    for (const path of ['users/auth/phone/start', 'users/auth/phone/verify', 'users/auth/phone/register']) {
+      expect(isPathAllowedForClient('mobile', path)).toBe(true);
+      expect(isPathAllowedForClient('webapp', path)).toBe(false);
+      expect(isPathAllowedForClient('admin', path)).toBe(false);
+      expect(isPathAllowedForClient('frontend', path)).toBe(false);
+      expect(isPathAllowedForClient('bot', path)).toBe(false);
+    }
+    expect(isPathAllowedForClient('mobile', 'users/me')).toBe(true);
+    expect(isPathAllowedForClient('mobile', 'admin/users')).toBe(false);
+    expect(isPathAllowedForClient('mobile', 'internal/bot/regions')).toBe(false);
+    expect(isPathAllowedForClient('webapp', 'users/auth/telegram')).toBe(true);
+  });
+
   it('identifies clients only by exact key', () => {
     const keys = loadApiKeys(KEYS as any);
     expect(identifyClient(keys, 'a'.repeat(40))).toBe('admin');
@@ -82,6 +96,10 @@ describe('api-key helpers', () => {
     expect(apiKeyConfigProblems({ ...KEYS, API_KEY_BOT: 'short' } as any)).toHaveLength(1);
     expect(apiKeyConfigProblems({ ...KEYS, API_KEY_BOT: KEYS.API_KEY_ADMIN } as any)).toHaveLength(1);
     expect(apiKeyConfigProblems({} as any)).toHaveLength(4);
+    // Mobil kalit ixtiyoriy, lekin berilsa — kuchli va boshqalardan farqli bo'lishi shart.
+    expect(apiKeyConfigProblems({ ...KEYS, API_KEY_MOBILE: 'm'.repeat(40) } as any)).toEqual([]);
+    expect(apiKeyConfigProblems({ ...KEYS, API_KEY_MOBILE: 'short' } as any)).toHaveLength(1);
+    expect(apiKeyConfigProblems({ ...KEYS, API_KEY_MOBILE: KEYS.API_KEY_WEBAPP } as any)).toHaveLength(1);
   });
 });
 
