@@ -63,6 +63,13 @@ export class AdminController {
 
   @Public()
   @RateLimit({ limit: 10, windowSec: 15 * 60, bucket: 'login' })
+  @Post('login/plus')
+  loginPlus(@Body() body: LoginDto) {
+    return this.adminService.loginPlus(body.username ?? body.phone ?? '', body.password);
+  }
+
+  @Public()
+  @RateLimit({ limit: 10, windowSec: 15 * 60, bucket: 'login' })
   @Post('login/owner')
   @ApiOperation({ summary: 'Clinic Owner login' })
   loginOwner(@Body() body: LoginDto) {

@@ -53,7 +53,7 @@ export class ChatStatusDto {
 @ApiTags("Bee's Plus panel")
 @ApiBearerAuth()
 @Controller('admin/bees-plus')
-@Roles('FOUNDER')
+@Roles('FOUNDER', 'PLUS_ADMIN')
 export class BeesPlusAdminController {
   constructor(private readonly plus: BeesPlusService, private readonly insurance: InsuranceService) {}
 

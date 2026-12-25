@@ -1184,6 +1184,7 @@ enum Gender {
 
 enum Role {
   FOUNDER
+  PLUS_ADMIN
   CLINIC_OWNER
 }
 

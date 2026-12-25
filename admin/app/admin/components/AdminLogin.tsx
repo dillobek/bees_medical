@@ -6,9 +6,9 @@ import toast from "react-hot-toast";
 import AuthShell from "../../../components/portal/AuthShell";
 import OtpStep from "../../../components/portal/OtpStep";
 import PasswordResetFlow from "../../../components/portal/PasswordResetFlow";
-import { loginCrm, loginFounder, loginOwner, requestClinicPasswordReset, verifyClinicPasswordReset, verifyCrmOtp, verifyCrmTelegramLink } from "../../../lib/api";
+import { loginCrm, loginFounder, loginOwner, loginPlus, requestClinicPasswordReset, verifyClinicPasswordReset, verifyCrmOtp, verifyCrmTelegramLink } from "../../../lib/api";
 
-type AdminMode = "FOUNDER" | "CLINIC_OWNER" | "CRM";
+type AdminMode = "FOUNDER" | "PLUS_ADMIN" | "CLINIC_OWNER" | "CRM";
 
 interface Props {
   onLogin: (d: any, r: any) => void;
@@ -62,7 +62,7 @@ export default function AdminLogin({
   };
 
   const submit = async () => {
-    if ((mode === "FOUNDER" || mode === "CRM") && username.trim().length < 3) {
+    if (mode !== "CLINIC_OWNER" && username.trim().length < 3) {
       toast.error("Username kamida 8 belgidan iborat bo'lishi kerak");
       return;
     }
@@ -77,6 +77,7 @@ export default function AdminLogin({
     setLoading(true);
     try {
       const { data } = mode === "FOUNDER" ? await loginFounder(username.trim(), password)
+        : mode === "PLUS_ADMIN" ? await loginPlus(username.trim(), password)
         : mode === "CRM" ? await loginCrm(username.trim(), password)
         : await loginOwner(PREFIX + digits, password);
       if (mode === "CRM" && data?.otpRequired) {
@@ -120,7 +121,7 @@ export default function AdminLogin({
                   : "text-ink-400 hover:text-ink-500"
               }`}
             >
-              {role === "FOUNDER" ? "Founder" : role === "CRM" ? "CRM xodimi" : "Eski login"}
+              {role === "FOUNDER" ? "Founder" : role === "PLUS_ADMIN" ? "Plus" : role === "CRM" ? "CRM xodimi" : "Eski login"}
             </button>
           ))}
         </div>
@@ -187,7 +188,7 @@ export default function AdminLogin({
         >
           {loading ? "Kuting..." : "Kirish"}
         </button>
-        {mode !== "FOUNDER" && <button type="button" onClick={() => setResetMode(true)} className="w-full pt-1 text-sm font-semibold text-ink-500 hover:text-ink-900">Parolni unutdingizmi?</button>}
+        {(mode === "CRM" || mode === "CLINIC_OWNER") && <button type="button" onClick={() => setResetMode(true)} className="w-full pt-1 text-sm font-semibold text-ink-500 hover:text-ink-900">Parolni unutdingizmi?</button>}
       </div>
       </>}
     </AuthShell>

@@ -6,6 +6,7 @@ import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'crypto';
  */
 export type ActorRole =
   | 'FOUNDER'
+  | 'PLUS_ADMIN'
   | 'CLINIC_OWNER'
   | 'CLINIC_ADMIN'
   | 'DIRECTOR'

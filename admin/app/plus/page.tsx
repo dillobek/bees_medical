@@ -97,13 +97,13 @@ export default function PlusPanelPage() {
   if (!_hasHydrated) {
     return <div className="flex min-h-screen items-center justify-center bg-canvas"><BeesMark className="h-11 w-10 animate-pulse" body="#171613" /></div>;
   }
-  if (!adminUser || adminRole !== "FOUNDER") {
+  if (!adminUser || (adminRole !== "FOUNDER" && adminRole !== "PLUS_ADMIN")) {
     return (
       <AdminLogin
         onLogin={(data, role) => setAdminUser(data, role)}
         onBack={() => router.push("/")}
-        allowedModes={["FOUNDER"]}
-        initialMode="FOUNDER"
+        allowedModes={["PLUS_ADMIN", "FOUNDER"]}
+        initialMode="PLUS_ADMIN"
         domainHint="plus.bees.uz"
       />
     );

@@ -23,8 +23,8 @@ interface AuthState {
 
   // Admin auth
   adminUser: any | null;
-  adminRole: 'FOUNDER' | 'AI_ADMIN' | 'CLINIC_OWNER' | 'CLINIC_ADMIN' | 'DIRECTOR' | 'ACCOUNTANT' | 'CASHIER' | 'RECEPTIONIST' | 'NURSE' | 'DOCTOR' | null;
-  setAdminUser: (user: any, role: 'FOUNDER' | 'AI_ADMIN' | 'CLINIC_OWNER' | 'CLINIC_ADMIN' | 'DIRECTOR' | 'ACCOUNTANT' | 'CASHIER' | 'RECEPTIONIST' | 'NURSE' | 'DOCTOR') => void;
+  adminRole: 'FOUNDER' | 'PLUS_ADMIN' | 'AI_ADMIN' | 'CLINIC_OWNER' | 'CLINIC_ADMIN' | 'DIRECTOR' | 'ACCOUNTANT' | 'CASHIER' | 'RECEPTIONIST' | 'NURSE' | 'DOCTOR' | null;
+  setAdminUser: (user: any, role: 'FOUNDER' | 'PLUS_ADMIN' | 'AI_ADMIN' | 'CLINIC_OWNER' | 'CLINIC_ADMIN' | 'DIRECTOR' | 'ACCOUNTANT' | 'CASHIER' | 'RECEPTIONIST' | 'NURSE' | 'DOCTOR') => void;
   clearAdmin: () => void;
 
   // Doctor auth

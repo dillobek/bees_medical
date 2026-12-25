@@ -438,6 +438,24 @@ export class AdminService {
     };
   }
 
+  async loginPlus(username: string, password: string) {
+    const identifier = username.trim().toLowerCase();
+    await this.attempts.assertNotLocked('plus', identifier);
+    const account = identifier ? await this.prisma.admin.findUnique({ where: { username: identifier } }) : null;
+    const valid = await this.attempts.verifyPassword(password, account?.password);
+    if (!account || account.role !== 'PLUS_ADMIN' || !valid) {
+      await this.attempts.registerFailure('plus', identifier);
+      throw new UnauthorizedException('Login yoki parol xato');
+    }
+    await this.attempts.reset('plus', identifier);
+    return {
+      id: account.id,
+      username: account.username,
+      role: account.role,
+      ...this.tokens.issue({ sub: account.id, role: 'PLUS_ADMIN' }),
+    };
+  }
+
   async loginOwner(phone: string, password: string) {
     const identifier = (phone || '').trim();
     await this.attempts.assertNotLocked('owner', identifier);

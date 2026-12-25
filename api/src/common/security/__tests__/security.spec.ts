@@ -144,6 +144,9 @@ describe('HTTP access control', () => {
   it('patient token cannot read admin data', async () =>
     expect((await call('GET', '/api/admin/users', { auth: bearer('USER') })).status).toBe(403));
 
+  it('Plus administrator cannot read general admin data', async () =>
+    expect((await call('GET', '/api/admin/users', { auth: bearer('PLUS_ADMIN') })).status).toBe(403));
+
   it('founder can, and password hash is stripped', async () => {
     const res = await call('GET', '/api/admin/users', { auth: bearer('FOUNDER') });
     expect(res.status).toBe(200);

@@ -244,6 +244,9 @@ export const updateNurse = (
 ) => api.patch(`/admin/nurses/${id}`, data);
 export const deleteNurse = (id: string) => api.delete(`/admin/nurses/${id}`);
 // ─── Auth ───────────────────────────────────────────
+export const loginPlus = (username: string, password: string) =>
+  api.post('/admin/login/plus', { username, password });
+
 export const loginFounder = (username: string, password: string) =>
   api.post('/admin/login/founder', { username, password });
 export const loginOwner = (phone: string, password: string) =>

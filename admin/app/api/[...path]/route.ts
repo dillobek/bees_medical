@@ -29,6 +29,10 @@ const DROP_RESPONSE_HEADERS = new Set(['content-encoding', 'content-length', 'tr
 
 async function proxy(req: NextRequest, { params }: { params: { path: string[] } }) {
   const path = (params.path || []).map(encodeURIComponent).join('/');
+  const host = (req.headers.get('x-forwarded-host') || req.headers.get('host') || '').split(':')[0].toLowerCase();
+  if (path.toLowerCase() === 'admin/login/plus' && host !== 'plus.bees.uz' && host !== 'plus.localhost') {
+    return NextResponse.json({ message: 'Sahifa topilmadi' }, { status: 404 });
+  }
   const target = `${API_URL}/api/${path}${req.nextUrl.search}`;
 
   const headers = new Headers();

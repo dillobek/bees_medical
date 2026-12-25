@@ -49,7 +49,7 @@ export class AuthGuard implements CanActivate {
     req.actor = actor;
 
     const roles = this.reflector.getAllAndOverride<ActorRole[]>(ROLES_KEY, [context.getHandler(), context.getClass()]);
-    if (roles?.length && !roles.includes(actor.role)) {
+    if ((actor.role === 'PLUS_ADMIN' && !roles?.includes('PLUS_ADMIN')) || (roles?.length && !roles.includes(actor.role))) {
       throw new ForbiddenException('Bu amal uchun ruxsat yo‘q');
     }
     return true;
