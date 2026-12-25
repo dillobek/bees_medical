@@ -1,9 +1,9 @@
 'use strict';
 /**
- * Bee's Medical — to'lov tizimi uchun alohida kirish nuqtasi (pay.bees.uz).
+ * Bee's Medical — to'lov tizimi uchun alohida servis (api.bees.uz/click/* shu yerga keladi).
  *
  * Click SHOP API callbacklari endi web.bees.uz (Telegram Mini App) orqali emas, shu alohida
- * servis orqali keladi:  Click -> pay.bees.uz/click/{prepare,complete} -> API.
+ * servis orqali keladi:  Click -> api.bees.uz/click/{prepare,complete} -> shu servis -> API.
  *
  * - Faqat ikki yo'l ochiq; qolgan hammasi 404.
  * - API'ga o'z kaliti (API_KEY_PAYMENTS) bilan murojaat qiladi. API bu kalitga faqat

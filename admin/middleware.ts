@@ -42,7 +42,7 @@ export function middleware(request: NextRequest) {
       (pathname.startsWith("/doctor") && isDoctorDomain) ||
       (pathname.startsWith("/nurse") && isNurseDomain) ||
       (pathname.startsWith("/ai") && isAiDomain) ||
-      (pathname.startsWith("/plus") && (isPlusDomain || isAdminDomain));
+      (pathname.startsWith("/plus") && isPlusDomain);
 
     if (!allowed) {
       return NextResponse.redirect(new URL("/", request.url));

@@ -50,7 +50,7 @@ export class FulfillmentService {
   }
 
   /** Bee's Plus (klinika sug'urtasi) oylik to'lovi. */
-  async insurancePaid(tx: Tx, paymentId: string, method: 'BECOIN' | 'CLICK', receipt?: string) {
+  async insurancePaid(tx: Tx, paymentId: string, method: 'BECOIN' | 'CLICK' | 'CASH', receipt?: string) {
     const payment = await tx.clinic_insurance_payments.findUnique({ where: { id: paymentId }, include: { clinic_insurance_purchases: true } });
     if (!payment) return false;
     const marked = await tx.clinic_insurance_payments.updateMany({

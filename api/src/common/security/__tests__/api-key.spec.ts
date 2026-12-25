@@ -62,7 +62,7 @@ describe('api-key helpers', () => {
     expect(isPathAllowedForClient('admin', 'admin/users')).toBe(true);
     expect(isPathAllowedForClient('admin', 'internal/bot/regions')).toBe(false);
     expect(isPathAllowedForClient('frontend', 'consultations/lead-forms/abc')).toBe(true);
-    // pay.bees.uz to'lov servisi: faqat Click callbacklari
+    // To'lov servisi: faqat Click callbacklari
     expect(isPathAllowedForClient('payments', 'click/prepare')).toBe(true);
     expect(isPathAllowedForClient('payments', 'click/complete/')).toBe(true);
     expect(isPathAllowedForClient('payments', 'click/appointment-payment')).toBe(false);
@@ -88,6 +88,18 @@ describe('api-key helpers', () => {
     expect(isPathAllowedForClient('mobile', 'users/me')).toBe(true);
     expect(isPathAllowedForClient('mobile', 'admin/users')).toBe(false);
     expect(isPathAllowedForClient('mobile', 'internal/bot/regions')).toBe(false);
+    // Mobil — oq ro'yxat: ilova ishlatmaydigan bo'limlar yopiq.
+    expect(isPathAllowedForClient('mobile', 'doctors/abc/slots')).toBe(true);
+    // Bee's Plus: ilova ichida ariza va naqd / BeCoin / Click to'lov
+    for (const path of ['clinic-insurance/plans/p1/purchase', 'clinic-insurance/purchases/x/pay-cash', 'clinic-insurance/purchases/x/pay-becoin', 'click/card/pay']) {
+      expect(isPathAllowedForClient('mobile', path)).toBe(true);
+    }
+    expect(isPathAllowedForClient('mobile', 'admin/bees-plus/purchases/x/cash-paid')).toBe(false);
+    expect(isPathAllowedForClient('mobile', 'click/card/pay')).toBe(true);
+    expect(isPathAllowedForClient('mobile', 'tv/d/abc')).toBe(false);
+    expect(isPathAllowedForClient('mobile', 'nurse-panel/x')).toBe(false);
+    expect(isPathAllowedForClient('mobile', 'click/prepare')).toBe(false);
+    expect(isPathAllowedForClient('mobile', 'consultations/media/x')).toBe(false);
     expect(isPathAllowedForClient('webapp', 'users/auth/telegram')).toBe(true);
   });
 

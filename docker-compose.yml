@@ -3,7 +3,7 @@ name: bees
 # Barcha sozlamalar YAGONA faylda: /opt/bees/.env (namuna: .env.example — har bir qator izohlangan).
 # Har bir ilova o'z API kaliti bilan API'ga ulanadi. Kalitlar /opt/bees/.env ichida:
 #   API_KEY_FRONTEND, API_KEY_WEBAPP, API_KEY_ADMIN, API_KEY_BOT  (openssl rand -hex 32)
-#   API_KEY_PAYMENTS — pay.bees.uz to'lov servisi (ixtiyoriy: bo'sh bo'lsa servis callback qabul qilmaydi)
+#   API_KEY_PAYMENTS — to'lov servisi (api.bees.uz/click/*) (ixtiyoriy: bo'sh bo'lsa servis callback qabul qilmaydi)
 
 services:
   db:
@@ -71,7 +71,7 @@ services:
       ESKIZ_FROM: ${ESKIZ_FROM:-4546}
       SMS_OTP_TEMPLATE_LOGIN: ${SMS_OTP_TEMPLATE_LOGIN:-}
       SMS_OTP_TEMPLATE_REGISTER: ${SMS_OTP_TEMPLATE_REGISTER:-}
-      # To'lov tizimi alohida servisda (pay.bees.uz): kaliti va Click kabinetiga yoziladigan manzil.
+      # To'lov tizimi alohida servisda (api.bees.uz/click/* → payments): kaliti va Click kabinetiga yoziladigan manzil.
       API_KEY_PAYMENTS: ${API_KEY_PAYMENTS:-}
       # Click to'lov kalitlari. To'ldirilsa — shular ishlatiladi (Founder paneldagi forma faqat o'qish uchun).
       CLICK_SERVICE_ID: ${CLICK_SERVICE_ID:-}
@@ -146,7 +146,7 @@ services:
     depends_on:
       - api
 
-  # ── Payments: pay.bees.uz (Click callbacklari — alohida to'lov servisi) ──
+  # ── Payments: api.bees.uz/click/* (Click callbacklari — alohida to'lov servisi) ──
   payments:
     build: ./payments
     restart: unless-stopped

@@ -26,6 +26,25 @@ export const REQUIRED_API_CLIENTS: ApiClient[] = ['frontend', 'webapp', 'admin',
 /** Telefon + SMS kod bilan kirish — faqat mobil ilova uchun. */
 export const MOBILE_ONLY_PREFIXES = ['users/auth/phone/'];
 
+/**
+ * Mobil ilova (api.bees.uz va app.bees.uz) uchun OQ RO'YXAT — faqat ilova chaqiradigan bo'limlar
+ * (bees_app/lib dagi chaqiruvlar). Ilovaga yangi API bo'limi qo'shilsa — shu yerga ham qo'shing.
+ */
+export const MOBILE_ALLOWED_PREFIXES = [
+  'users/', // kirish (users/auth/phone), profil, navbatlar, hujjatlar, bolalar, sharhlar, support, bildirishnomalar
+  'doctors/',
+  'clinics/',
+  'appointments/',
+  'queue/',
+  'doctor-subscriptions/',
+  'click/card/',
+  'bees-plus/pricing/',
+  'clinic-insurance/', // Bee's Plus: ariza, naqd so'rovi, BeCoin to'lovi, mening obunalarim
+  'media/doctor/',
+  'uploads/clinic-medical/',
+  'health/',
+];
+
 export const API_KEY_HEADER = 'x-api-key';
 
 /** Klient kalitlari qaysi env o'zgaruvchidan o'qiladi. */
@@ -60,17 +79,24 @@ export const API_CLIENT_SCOPES: Record<ApiClient, { allow?: string[]; deny?: str
   admin: { deny: ['internal/', ...MOBILE_ONLY_PREFIXES] },
   // Telegram bot: faqat o'zining ichki endpointlari.
   bot: { allow: ['internal/bot/'] },
-  // Mobil ilova (iOS/Android): bemor va shifokor endpointlari + telefon/SMS kirish.
-  mobile: { deny: ['internal/', 'admin/', 'nurse-panel/', 'ai-agent/admin'] },
-  // pay.bees.uz — to'lov tizimi uchun alohida servis: faqat Click imzoli callbacklari.
+  // Mobil ilova (iOS/Android, app.bees.uz): faqat oq ro'yxatdagi bo'limlar.
+  mobile: { allow: MOBILE_ALLOWED_PREFIXES },
+  // To'lov servisi (payments/, api.bees.uz/click/* orqali): faqat Click imzoli callbacklari.
   payments: { allow: ['click/prepare/', 'click/complete/'] },
 };
 
-/** Tashqi hamkor (PARTNER_<NOM>_* — partners.ts). Faqat partners.bees.uz darvozasi orqali. */
+/** Tashqi hamkor (PARTNER_<NOM>_* — partners.ts). Faqat api.bees.uz orqali. */
 export type RequestClient = ApiClient | 'partner';
 
-/** nginx partners.bees.uz darvozasi shu sarlavhani qo'yadi (mijoz yuborganini nginx almashtiradi). */
-export const PARTNER_GATEWAY_HEADER = 'x-bees-gateway';
+/**
+ * Tashqi darvoza: api.bees.uz va app.bees.uz da nginx shu sarlavhani "public" qilib qo'yadi
+ * (mijoz yuborgan qiymatni almashtiradi). Bu darvozadan faqat mobil ilova va ro'yxatdagi
+ * hamkorlar kiradi — saytlarning ichki kalitlari (frontend/webapp/admin/bot/payments) emas.
+ */
+export const GATEWAY_HEADER = 'x-bees-gateway';
+export const PUBLIC_GATEWAY = 'public';
+/** Tashqi darvozadan kirishi mumkin bo'lgan ichki klientlar. */
+export const PUBLIC_GATEWAY_CLIENTS: ApiClient[] = ['mobile'];
 
 /** Qaysi klient qaysi rolli tokenlarni ishlata oladi. */
 export function isRoleAllowedForClient(client: RequestClient | undefined, role: string): boolean {
@@ -174,11 +200,13 @@ export class ApiKeyGuard implements CanActivate {
 
     const req = context.switchToHttp().getRequest();
     const provided = String(req.headers?.[API_KEY_HEADER] || '').trim();
-    const viaPartnerGateway = String(req.headers?.[PARTNER_GATEWAY_HEADER] || '') === 'partners';
+    const viaPublicGateway = String(req.headers?.[GATEWAY_HEADER] || '') === PUBLIC_GATEWAY;
     const client = identifyClient(this.keys, provided);
-    if (!client) return this.checkPartner(req, provided, viaPartnerGateway);
-    // partners.bees.uz faqat hamkorlar uchun: ichki ilova kaliti u yerdan ishlamaydi.
-    if (viaPartnerGateway) throw new ForbiddenException('Bu darvoza faqat ro‘yxatdagi hamkorlar uchun');
+    if (!client) return this.checkPartner(req, provided, viaPublicGateway);
+    // api.bees.uz: saytlarning ichki kalitlari bu yerdan ishlamaydi (ular faqat ichki tarmoqdan).
+    if (viaPublicGateway && !PUBLIC_GATEWAY_CLIENTS.includes(client)) {
+      throw new ForbiddenException('Bu kalit api.bees.uz orqali ishlamaydi');
+    }
 
     if (!isPathAllowedForClient(client, routePath(req.originalUrl || req.url))) {
       throw new ForbiddenException('Bu ilova uchun ushbu endpoint yopiq');
@@ -189,7 +217,7 @@ export class ApiKeyGuard implements CanActivate {
   }
 
   /** Hamkor: kalit + darvoza + IP + yo'l + metod — hammasi whitelist bo'yicha. */
-  private checkPartner(req: any, provided: string, viaPartnerGateway: boolean): boolean {
+  private checkPartner(req: any, provided: string, viaPublicGateway: boolean): boolean {
     const partner = identifyPartner(this.partners, provided);
     if (!partner) throw new UnauthorizedException('API kaliti yo‘q yoki noto‘g‘ri');
     const ip = clientIp(req);
@@ -199,7 +227,7 @@ export class ApiKeyGuard implements CanActivate {
       this.logger.warn(`Hamkor "${partner.name}" rad etildi: ${why} (ip=${ip}, ${method} /${path})`);
       throw new ForbiddenException('Bu so‘rov hamkor ruxsatlari ro‘yxatida yo‘q');
     };
-    if (!viaPartnerGateway) deny('partners.bees.uz orqali kelmagan');
+    if (!viaPublicGateway) deny('api.bees.uz orqali kelmagan');
     if (!ipAllowed(partner.ips, ip)) deny('IP ro‘yxatda yo‘q');
     if (!partnerPathAllowed(partner, path)) deny('yo‘l ro‘yxatda yo‘q');
     if (!partner.methods.has(method)) deny('metod ruxsat etilmagan');

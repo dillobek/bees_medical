@@ -8,7 +8,7 @@ export interface ClickConfig {
   merchantUserId: string;
 }
 
-/** Click kabinetiga yoziladigan callback manzillari asosi: pay.bees.uz (alohida to'lov servisi). */
+/** Click kabinetiga yoziladigan callback manzillari asosi: https://api.bees.uz (nginx → alohida to'lov servisi). */
 export const paymentsBase = () => (process.env.PAYMENTS_PUBLIC_URL || 'https://web.bees.uz/api').trim().replace(/\/$/, '');
 
 const KEYS: Record<keyof ClickConfig, string> = {
@@ -71,7 +71,7 @@ export class SettingsService {
       configured: Boolean(c.serviceId && c.merchantId && c.secretKey),
       // 'env' — qiymatlar /opt/bees/.env da, paneldan o'zgartirib bo'lmaydi.
       source: clickFromEnv() ? 'env' : 'panel',
-      // To'lov callbacklari alohida servisda (pay.bees.uz). PAYMENTS_PUBLIC_URL o'rnatilmaguncha eski manzil ko'rsatiladi.
+      // To'lov callbacklari: api.bees.uz/click/* → alohida to'lov servisi. PAYMENTS_PUBLIC_URL o'rnatilmaguncha eski manzil.
       prepareUrl: `${paymentsBase()}/click/prepare`,
       completeUrl: `${paymentsBase()}/click/complete`,
     };

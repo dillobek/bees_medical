@@ -30,7 +30,7 @@ export default function NurseLogin({ onLogin, onBack, domainHint }: NurseLoginPr
       toast.success("Tasdiqlash kodi Bee's botga yuborildi");
     } catch (error: any) {
       if (error?.response?.status === 404) {
-        toast.error("Bee's Plus admin API ulanmagan");
+        toast.error("Hamshira paneli API ulanmagan");
       } else {
         toast.error(error?.response?.data?.message || "Login yoki parol xato");
       }
@@ -39,7 +39,7 @@ export default function NurseLogin({ onLogin, onBack, domainHint }: NurseLoginPr
   };
 
   return (
-    <AuthShell onBack={onBack} domainHint={domainHint} title="Bee's Plus" badge="admin boshqaruvi" subtitle="Obunalar, to'lovlar, tibbiy ma'lumotlar va support" accentClass="bees-plus">
+    <AuthShell onBack={onBack} domainHint={domainHint} title="Hamshira paneli" badge="Bee's Medical" subtitle="Laboratoriya natijalari va sozlamalar" accentClass="bees-plus">
       {challengeId ? <OtpStep loading={loading} onBack={() => setChallengeId("")} onVerify={async (code) => { setLoading(true); try { const { data } = await verifyNurseOtp(challengeId, code); toast.success("Xush kelibsiz"); onLogin({ ...(data?.data || data), accessToken: data?.accessToken, refreshToken: data?.refreshToken }); } catch (error: any) { toast.error(error?.response?.data?.message || "Kod noto'g'ri"); } finally { setLoading(false); } }} /> :
       <div className="space-y-4">
         <div>

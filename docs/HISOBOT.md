@@ -11,9 +11,9 @@
 | bees.uz | `frontend` (Next.js) | 127.0.0.1:4602 | Landing, lead-formalar |
 | web.bees.uz | `webapp` (Next.js) | 127.0.0.1:4601 | Telegram Mini App (bemor) |
 | admin / sir / my / ham / ai **/ plus**.bees.uz | `admin` (Next.js) | 127.0.0.1:4603 | Panellar: founder, klinika egasi, CRM, shifokor, hamshira, AI, **Bee's Plus** |
-| **pay.bees.uz** | **`payments`** (Node.js) | 127.0.0.1:4604 | **Faqat Click to'lov callbacklari** |
+| **api.bees.uz** | `api` + `payments` | 4600 / 4604 | **Yagona tashqi API**: mobil ilova, tashqi servislar (whitelist), Click callbacklari (`/click/*` → `payments`) |
 | tv.bees.uz | `frontend` | 4602 | Navbat ekrani (TV) |
-| — | `api` (NestJS + Prisma) | 127.0.0.1:4600 | Yagona backend. Tashqaridan to'g'ridan-to'g'ri ochiq emas |
+| — | `api` (NestJS + Prisma) | 127.0.0.1:4600 | Yagona backend. Tashqaridan faqat api.bees.uz orqali |
 | — | `bot` (Telegram) | — | @BeesUz_bot |
 | — | `db` (PostgreSQL 16), `redis` | — | Ma'lumotlar bazasi, kesh |
 
@@ -25,8 +25,9 @@
 | `API_KEY_WEBAPP` | web.bees.uz | Hammasi, `admin/`, `nurse-panel/` va `internal/` dan tashqari |
 | `API_KEY_ADMIN` | Panellar | Panellar uchun kerakli hammasi |
 | `API_KEY_BOT` | Telegram bot | Faqat `internal/bot/*` |
-| `API_KEY_MOBILE` | Mobil ilova | WebApp bilan bir xil (`admin/` yopiq) |
-| **`API_KEY_PAYMENTS`** | **pay.bees.uz** | **Faqat `click/prepare` va `click/complete`** |
+| `API_KEY_MOBILE` | Mobil ilova (api.bees.uz, app.bees.uz — kalitni nginx qo'shadi) | Faqat oq ro'yxat: users, doctors, clinics, appointments, queue, doctor-subscriptions, click/card, bees-plus/pricing, fayllar |
+| `PARTNER_<NOM>_KEY` | Tashqi servislar (api.bees.uz) | Kalit + IP + yo'l + metod whitelist'i (`.env`) |
+| **`API_KEY_PAYMENTS`** | **api.bees.uz** | **Faqat `click/prepare` va `click/complete`** |
 
 Foydalanuvchi huquqi esa JWT orqali tekshiriladi. Rollar: `USER`, `DOCTOR`, `FOUNDER`, `CLINIC_OWNER`, CRM xodimlari, hamshira, `AI_ADMIN`.
 
@@ -54,7 +55,7 @@ Barcha sozlama va maxfiy kalitlar **bitta faylda** turadi:
    CLICK_MERCHANT_ID=...
    CLICK_SECRET_KEY=...
    CLICK_MERCHANT_USER_ID=...
-   PAYMENTS_PUBLIC_URL=https://pay.bees.uz
+   PAYMENTS_PUBLIC_URL=https://api.bees.uz
    API_KEY_PAYMENTS=...        # openssl rand -hex 32
    ```
 3. Qo'llang:
@@ -85,8 +86,8 @@ Yangi o'zgaruvchilarning hech biri majburiy emas. Shu sababli ular hali qo'yilma
 ```
 Bemor ──► web.bees.uz / mobil ilova ──► API: click/appointment-payment  (to'lov havolasi yaratiladi)
                                               │
-Click ──► pay.bees.uz/click/prepare  ─► payments servisi ─► API (imzo tekshiruvi, buyurtma band qilinadi)
-Click ──► pay.bees.uz/click/complete ─► payments servisi ─► API (to'landi deb belgilanadi)
+Click ──► api.bees.uz/click/prepare  ─► payments servisi ─► API (imzo tekshiruvi, buyurtma band qilinadi)
+Click ──► api.bees.uz/click/complete ─► payments servisi ─► API (to'landi deb belgilanadi)
 ```
 
 * **Click orqali to'lanadi:** navbat, BeCoin to'ldirish, Bee's Plus, shifokor obunasi. Saqlangan karta bilan to'lov (`click/card/*`) ham shu yerga kiradi.
@@ -134,9 +135,9 @@ Narx o'zgarsa, mobil ilova va WebApp yangi narxni darhol `GET /api/bees-plus/pri
   * `uploads/clinic-medical/:file` (tahlil PDF fayllari);
   * `payments` kaliti;
   * Click sozlamalarining manbasi endi `.env`.
-* **Yangi servis:** `payments/` (pay.bees.uz), tashqi kutubxonalarsiz.
+* **Yangi servis:** `payments/` (api.bees.uz), tashqi kutubxonalarsiz.
 * **Infratuzilma:**
-  * nginx: `pay.bees.uz` va `plus.bees.uz`;
+  * nginx: `api.bees.uz` (yagona tashqi API) va `plus.bees.uz`;
   * docker-compose: `payments` servisi, Click o'zgaruvchilari;
   * deploy tekshiruviga `payments` qo'shildi;
   * yagona `.env.example`.
@@ -154,15 +155,15 @@ Narx o'zgarsa, mobil ilova va WebApp yangi narxni darhol `GET /api/bees-plus/pri
 
 ## 6. Serverda qilinishi kerak bo'lgan ishlar
 
-1. **DNS:** `pay.bees.uz` va `plus.bees.uz` uchun server IP'siga A yozuv qo'shish.
-2. **`/opt/bees/.env`:** `CLICK_*`, `API_KEY_PAYMENTS` va `PAYMENTS_PUBLIC_URL=https://pay.bees.uz` qiymatlarini kiritish (2-bo'limga qarang).
+1. **DNS:** `plus.bees.uz` uchun server IP'siga A yozuv qo'shish (`api.bees.uz` allaqachon bor).
+2. **`/opt/bees/.env`:** `CLICK_*`, `API_KEY_PAYMENTS` va `PAYMENTS_PUBLIC_URL=https://api.bees.uz` qiymatlarini kiritish (2-bo'limga qarang).
 3. **nginx va SSL:**
    ```bash
    sudo cp /opt/bees/repository/deploy/nginx/bees.conf /etc/nginx/sites-available/bees.conf
-   sudo certbot --nginx -d pay.bees.uz -d plus.bees.uz
+   sudo certbot --nginx -d api.bees.uz -d plus.bees.uz
    sudo nginx -t && sudo systemctl reload nginx
    ```
-4. **Click kabineti:** Prepare manzilini `https://pay.bees.uz/click/prepare`, Complete manzilini `https://pay.bees.uz/click/complete` qilib almashtirish.
+4. **Click kabineti:** Prepare manzilini `https://api.bees.uz/click/prepare`, Complete manzilini `https://api.bees.uz/click/complete` qilib almashtirish.
 5. **Tahlil PDF fayllari:** serverda fayllar borligini tekshirish:
    ```bash
    docker compose exec api ls /app/uploads/clinic-medical
@@ -192,7 +193,7 @@ Narx o'zgarsa, mobil ilova va WebApp yangi narxni darhol `GET /api/bees-plus/pri
 | API | Redis: har bir IP uchun daqiqasiga 300 so'rov; login, SMS, to'lov va boshqa 62 ta endpointda qattiqroq limit; ko'p xato logindan keyin bloklash; so'rov hajmi 1 MB |
 | Tarmoq (DDoS) | **Hali yo'q.** Katta hajmli DDoS server kanalini to'ldiradi — uni faqat Cloudflare yoki provayder himoyasi to'xtata oladi |
 
-**Tashqi servislar (hamkorlar) — whitelist:** `/opt/bees/.env` da `PARTNER_<NOM>_KEY`, `_IPS`, `_PATHS` (va ixtiyoriy `_METHODS`, `_RPM`). Ular faqat `https://partners.bees.uz/api/...` orqali kiradi. To'rttasi mos kelmasa (kalit, IP, yo'l, metod) — rad etiladi. `admin/`, `internal/`, `nurse-panel/`, `users/auth/` hech qachon ochilmaydi; hamkor faqat ochiq ma'lumotni o'qiydi. Har bir rad etish logga yoziladi.
+**Tashqi servislar (hamkorlar) — whitelist:** `/opt/bees/.env` da `PARTNER_<NOM>_KEY`, `_IPS`, `_PATHS` (va ixtiyoriy `_METHODS`, `_RPM`). Ular faqat `https://api.bees.uz/api/...` orqali kiradi. To'rttasi mos kelmasa (kalit, IP, yo'l, metod) — rad etiladi. `admin/`, `internal/`, `nurse-panel/`, `users/auth/` hech qachon ochilmaydi; hamkor faqat ochiq ma'lumotni o'qiydi. Har bir rad etish logga yoziladi.
 
 ---
 

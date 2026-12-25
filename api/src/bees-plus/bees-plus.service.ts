@@ -1,6 +1,11 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/prisma.service';
+import { addMonths } from '../billing/fulfillment.service';
+import { perMonth, PlusPricingService } from '../plans/plus-pricing.service';
+
+/** Shuncha kun ichida tugaydigan faol obunalar "tugayotgan" hisoblanadi. */
+export const EXPIRING_DAYS = 7;
 
 /** Faol Bee's Plus obunasi holatlari (users.service.beesPlusStatus bilan bir xil). */
 export const ACTIVE_PLUS_STATUSES = ['ACTIVE', 'APPROVED', 'INSURANCE_ACTIVATED'] as const;
@@ -31,7 +36,10 @@ const userSelect = { id: true, firstName: true, lastName: true, phone: true } as
  */
 @Injectable()
 export class BeesPlusService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly pricing: PlusPricingService,
+  ) {}
 
   /** Hozir faol obunasi bor foydalanuvchilar. */
   private activeWhere(now = new Date()): Prisma.clinic_insurance_purchasesWhereInput {
@@ -56,7 +64,8 @@ export class BeesPlusService {
     const now = new Date();
     const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     const ids = await this.subscriberIds();
-    const [totalUsers, pending, activePurchases, paidMonth, paidAll, openChats, upcoming, plan] = await Promise.all([
+    const soon = new Date(now.getTime() + EXPIRING_DAYS * 24 * 3600 * 1000);
+    const [totalUsers, pending, activePurchases, paidMonth, paidAll, openChats, upcoming, tiers, expiring] = await Promise.all([
       this.prisma.user.count(),
       this.prisma.clinic_insurance_purchases.count({ where: { status: { in: ['PENDING', 'PAYMENT_PENDING', 'CONTACTED', 'WAITING_MEDICAL_CHECK'] as any } } }),
       this.prisma.clinic_insurance_purchases.findMany({ where: this.activeWhere(now), select: { numberOfPersons: true } }),
@@ -68,7 +77,8 @@ export class BeesPlusService {
       ids.length
         ? this.prisma.appointment.count({ where: { userId: { in: ids }, date: { gte: new Date(now.toISOString().slice(0, 10)) }, status: { in: ['PENDING', 'ACCEPTED'] as any } } })
         : Promise.resolve(0),
-      this.currentPlan(),
+      this.pricing.tiers(),
+      this.prisma.clinic_insurance_purchases.count({ where: { ...this.activeWhere(now), endDate: { gt: now, lte: soon } } }),
     ]);
     return {
       totalUsers,
@@ -80,18 +90,27 @@ export class BeesPlusService {
       revenueTotal: paidAll._sum.amount || 0,
       openChats,
       upcomingVisits: upcoming,
-      pricePerPerson: plan?.pricePerPerson ?? null,
+      pricePerPerson: perMonth(tiers.filter((t) => t.active)),
+      tiers,
+      expiringSoon: expiring,
     };
+  }
+
+  // ─── Muddat narxlari (1 / 3 / 6 / 12 oy) ───────────
+
+  tiers() {
+    return this.pricing.tiers();
+  }
+
+  saveTiers(input: unknown) {
+    return this.pricing.saveTiers(input);
   }
 
   // ─── Narx va paketlar ──────────────────────────────
 
-  /** Ilovalarda ko'rsatiladigan asosiy (eng arzon faol) paket. */
+  /** Ilovalarda ko'rsatiladigan asosiy (eng arzon faol) paket: klinika va kishi soni chegaralari. */
   currentPlan() {
-    return this.prisma.clinic_insurance_plans.findFirst({
-      where: { isActive: true, clinics: { isActive: true } },
-      orderBy: [{ pricePerPerson: 'asc' }, { createdAt: 'asc' }],
-    });
+    return this.pricing.currentPlan();
   }
 
   async plans() {
@@ -164,7 +183,11 @@ export class BeesPlusService {
   async purchases(q?: string, status?: string, take = 100) {
     const text = q?.trim();
     const where: Prisma.clinic_insurance_purchasesWhereInput = {
-      ...(status === 'ACTIVE_NOW' ? this.activeWhere() : status ? { status: status as any } : {}),
+      ...(status === 'ACTIVE_NOW'
+        ? this.activeWhere()
+        : status === 'EXPIRING'
+          ? { ...this.activeWhere(), endDate: { gt: new Date(), lte: new Date(Date.now() + EXPIRING_DAYS * 24 * 3600 * 1000) } }
+          : status ? { status: status as any } : {}),
       ...(text
         ? {
             AND: [{
@@ -219,6 +242,55 @@ export class BeesPlusService {
           body: status === 'ACTIVE'
             ? `Obunangiz ${updated.endDate?.toISOString().slice(0, 10) ?? ''} gacha amal qiladi.`
             : comment?.trim() || 'Batafsil ma’lumot uchun yordam chatiga yozing.',
+          deepLink: 'bees-plus',
+        },
+      });
+    }
+    return updated;
+  }
+
+  /**
+   * Obuna muddatini boshqarish: `addMonths` — tugash sanasidan (o'tib ketgan bo'lsa bugundan) uzaytirish
+   * (manfiy — qisqartirish), `endDate` — aniq tugash sanasi. Bemorga bildirishnoma yuboriladi.
+   */
+  async setPurchasePeriod(id: string, input: { addMonths?: number; endDate?: string; comment?: string }) {
+    const purchase = await this.prisma.clinic_insurance_purchases.findUnique({ where: { id } });
+    if (!purchase) throw new NotFoundException('Ariza topilmadi');
+    if (!(ACTIVE_PLUS_STATUSES as readonly string[]).includes(purchase.status) && purchase.status !== 'EXPIRED') {
+      throw new BadRequestException('Muddatni faqat faol yoki tugagan obunada o‘zgartirish mumkin');
+    }
+    const now = new Date();
+    const start = purchase.startDate ?? now;
+    let end: Date;
+    if (input.endDate) {
+      end = new Date(input.endDate);
+      if (Number.isNaN(end.getTime())) throw new BadRequestException('Sana noto‘g‘ri');
+      end.setUTCHours(23, 59, 59, 0);
+    } else {
+      const n = Number(input.addMonths);
+      if (!Number.isInteger(n) || n === 0 || Math.abs(n) > 36) throw new BadRequestException('Oy soni −36 dan 36 gacha (0 emas) bo‘lishi kerak');
+      const base = n > 0 && (!purchase.endDate || purchase.endDate < now) ? now : purchase.endDate ?? now;
+      end = addMonths(base, n);
+    }
+    if (end <= start) throw new BadRequestException('Tugash sanasi boshlanish sanasidan keyin bo‘lishi kerak');
+    if (end.getTime() - now.getTime() > 5 * 366 * 24 * 3600 * 1000) throw new BadRequestException('Ko‘pi bilan 5 yil oldinga');
+    const active = end > now;
+    const updated = await this.prisma.clinic_insurance_purchases.update({
+      where: { id },
+      data: {
+        startDate: start,
+        endDate: end,
+        status: active ? (purchase.status === 'EXPIRED' ? 'ACTIVE' : purchase.status) : 'EXPIRED',
+        approvedAt: purchase.approvedAt ?? now,
+        comment: input.comment?.trim().slice(0, 500) || purchase.comment,
+      },
+    });
+    if (purchase.userId) {
+      await this.prisma.user_notifications.create({
+        data: {
+          userId: purchase.userId,
+          title: "Bee's Plus muddati yangilandi",
+          body: active ? `Obunangiz ${end.toISOString().slice(0, 10)} gacha amal qiladi.` : 'Obunangiz muddati yakunlandi.',
           deepLink: 'bees-plus',
         },
       });

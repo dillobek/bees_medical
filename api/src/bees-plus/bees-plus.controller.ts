@@ -1,9 +1,11 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import { Actor, CurrentActor, Public, Roles } from '../common/security';
 import { ADMIN_PURCHASE_STATUSES, BeesPlusService } from './bees-plus.service';
+import { InsuranceService } from '../plans/insurance.service';
+import { perMonth, PLUS_TERMS } from '../plans/plus-pricing.service';
 
 export class PlanDto {
   @IsOptional() @IsString() @MaxLength(64) clinicId?: string;
@@ -16,6 +18,22 @@ export class PlanDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) maxPersons?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(60) durationMonths?: number;
   @IsOptional() @IsBoolean() isActive?: boolean;
+}
+
+export class TierDto {
+  @Type(() => Number) @IsIn([...PLUS_TERMS]) months: number;
+  @Type(() => Number) @IsInt() @Min(0) @Max(100_000_000) price: number;
+  @IsBoolean() active: boolean;
+}
+
+export class TiersDto {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(4) @ValidateNested({ each: true }) @Type(() => TierDto) tiers: TierDto[];
+}
+
+export class PeriodDto {
+  @IsOptional() @Type(() => Number) @IsInt() @Min(-36) @Max(36) addMonths?: number;
+  @IsOptional() @IsDateString() endDate?: string;
+  @IsOptional() @IsString() @MaxLength(500) comment?: string;
 }
 
 export class PurchaseStatusDto {
@@ -37,12 +55,30 @@ export class ChatStatusDto {
 @Controller('admin/bees-plus')
 @Roles('FOUNDER')
 export class BeesPlusAdminController {
-  constructor(private readonly plus: BeesPlusService) {}
+  constructor(private readonly plus: BeesPlusService, private readonly insurance: InsuranceService) {}
 
   @Get('overview')
   @ApiOperation({ summary: 'Umumiy ko‘rsatkichlar' })
   overview() {
     return this.plus.overview();
+  }
+
+  @Get('tiers')
+  @ApiOperation({ summary: 'Muddat narxlari: 1, 3, 6, 12 oy (bir kishi uchun, butun muddatga)' })
+  tiers() {
+    return this.plus.tiers();
+  }
+
+  @Put('tiers')
+  @ApiOperation({ summary: 'Muddat narxlarini saqlash — ilovalar darhol yangi narxni ko‘radi' })
+  saveTiers(@Body() dto: TiersDto) {
+    return this.plus.saveTiers(dto.tiers);
+  }
+
+  @Patch('purchases/:id/period')
+  @ApiOperation({ summary: 'Obuna muddatini uzaytirish/qisqartirish yoki tugash sanasini belgilash' })
+  setPeriod(@Param('id') id: string, @Body() dto: PeriodDto) {
+    return this.plus.setPurchasePeriod(id, dto);
   }
 
   @Get('plans')
@@ -65,6 +101,12 @@ export class BeesPlusAdminController {
   @Get('purchases')
   purchases(@Query('q') q?: string, @Query('status') status?: string) {
     return this.plus.purchases(q, status);
+  }
+
+  @ApiOperation({ summary: 'Naqd to‘lov qabul qilindi — to‘lov yoziladi, obuna faollashadi' })
+  @Post('purchases/:id/cash-paid')
+  confirmCash(@Param('id') id: string) {
+    return this.insurance.confirmCash(id);
   }
 
   @Patch('purchases/:id/status')
@@ -106,14 +148,17 @@ export class BeesPlusPublicController {
 
   @Public()
   @Get('pricing')
-  @ApiOperation({ summary: 'Joriy narx (bir kishi uchun, oyiga)' })
+  @ApiOperation({ summary: 'Joriy narxlar: sotuvdagi muddatlar (1/3/6/12 oy) va oylik narx' })
   async pricing() {
-    const plan = await this.plus.currentPlan();
+    const [plan, all] = await Promise.all([this.plus.currentPlan(), this.plus.tiers()]);
+    const active = plan ? all.filter((t) => t.active && t.price > 0) : [];
     return {
-      available: Boolean(plan),
+      available: Boolean(plan) && active.length > 0,
       planId: plan?.id ?? null,
-      pricePerPerson: plan?.pricePerPerson ?? null,
-      durationMonths: plan?.durationMonths ?? null,
+      // Eski ilova versiyalari uchun: eng qisqa muddatning oylik narxi.
+      pricePerPerson: perMonth(active),
+      tiers: active.map((t) => ({ months: t.months, price: t.price, perMonth: Math.round(t.price / t.months) })),
+      durationMonths: active[0]?.months ?? null,
       minPersons: plan?.minPersons ?? null,
       maxPersons: plan?.maxPersons ?? null,
     };

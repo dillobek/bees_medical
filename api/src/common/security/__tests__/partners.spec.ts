@@ -17,6 +17,7 @@ const BASE = {
   API_KEY_WEBAPP: 'w'.repeat(40),
   API_KEY_ADMIN: 'a'.repeat(40),
   API_KEY_BOT: 'b'.repeat(40),
+  API_KEY_MOBILE: 'm'.repeat(40),
 };
 const LAB = {
   PARTNER_LAB_KEY: LAB_KEY,
@@ -139,7 +140,7 @@ describe('Hamkor so‘rovlari (ApiKeyGuard + RateLimitGuard)', () => {
       headers: {
         ...(opts.key !== undefined ? { 'x-api-key': opts.key } : {}),
         ...(opts.ip ? { 'x-forwarded-for': opts.ip } : {}),
-        ...(opts.gateway === false ? {} : { 'x-bees-gateway': 'partners' }),
+        ...(opts.gateway === false ? {} : { 'x-bees-gateway': 'public' }),
       },
     });
 
@@ -155,12 +156,15 @@ describe('Hamkor so‘rovlari (ApiKeyGuard + RateLimitGuard)', () => {
     expect((await call('doctors', { key: LAB_KEY, ip: '203.0.113.10', method: 'POST' })).status).toBe(403);
   });
 
-  it('hamkor kaliti partners darvozasidan tashqarida ishlamaydi', async () => {
+  it('hamkor kaliti api.bees.uz darvozasidan tashqarida ishlamaydi', async () => {
     expect((await call('doctors', { key: LAB_KEY, ip: '203.0.113.10', gateway: false })).status).toBe(403);
   });
 
-  it('ichki ilova kaliti partners darvozasidan ishlamaydi; kalitsiz yoki noto‘g‘ri kalit — 401', async () => {
-    expect((await call('doctors', { key: BASE.API_KEY_WEBAPP, ip: '203.0.113.10' })).status).toBe(403);
+  it('api.bees.uz: mobil ilova kiradi, saytlarning ichki kalitlari kirmaydi; kalitsiz yoki noto‘g‘ri kalit — 401', async () => {
+    expect((await call('doctors', { key: BASE.API_KEY_MOBILE, ip: '8.8.8.8' })).status).toBe(200);
+    for (const k of [BASE.API_KEY_WEBAPP, BASE.API_KEY_ADMIN, BASE.API_KEY_FRONTEND, BASE.API_KEY_BOT]) {
+      expect((await call('doctors', { key: k, ip: '203.0.113.10' })).status).toBe(403);
+    }
     expect((await call('doctors', { ip: '203.0.113.10' })).status).toBe(401);
     expect((await call('doctors', { key: 'z'.repeat(40), ip: '203.0.113.10' })).status).toBe(401);
   });

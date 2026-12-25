@@ -191,7 +191,6 @@ export const getBeCoinTransactions = () => api.get('/admin/founder/becoin/transa
 export const adjustBeCoin = (data: { userId: string; amount: number; description: string }) =>
   api.post('/admin/founder/becoin/adjust', data);
 export const getFounderSupport = () => api.get('/admin/founder/support');
-export const getFounderBeesPlus = () => api.get('/admin/founder/bees-plus');
 export const replyFounderSupport = (id: string, message: string) =>
   api.post(`/admin/founder/support/${id}/reply`, { message });
 export const updateFounderSupportStatus = (id: string, status: string) =>
@@ -347,46 +346,6 @@ export const getNurseProfile = () => api.get('/nurse-panel/me');
 export const getNurseClinicPatients = (q = '') => api.get('/nurse-panel/clinic/patients', { params: { q } });
 export const getNurseMedicalDocuments = (q = '') => api.get('/nurse-panel/clinic/medical-documents', { params: { q } });
 export const uploadNurseMedicalDocument = (data: FormData) => api.post('/nurse-panel/clinic/medical-documents', data);
-export const getNurseSubscriptions = () => api.get('/nurse-panel/subscriptions');
-export const getNurseInsurance = () => api.get('/nurse-panel/insurance');
-export const getNurseInsuranceStats = () => api.get('/nurse-panel/insurance/stats');
-export const getNurseBeesPlus = () => api.get('/nurse-panel/bees-plus');
-export const sendNurseBeesPlusPost = (data: FormData) =>
-  api.post('/nurse-panel/bees-plus/posts', data);
-export const replyNurseBeesPlusSupport = (ticketId: string, message: string) =>
-  api.post(`/nurse-panel/bees-plus/support/${ticketId}/reply`, { message });
-export const replyNurseBeesPlusSupportMedia = (ticketId: string, data: FormData) =>
-  api.post(`/nurse-panel/bees-plus/support/${ticketId}/reply`, data);
-export const setNurseBeesPlusActive = (purchaseId: string, active: boolean) =>
-  api.patch(`/nurse-panel/bees-plus/purchases/${purchaseId}/active`, { active });
-export const manuallyActivateNurseBeesPlus = (purchaseId: string, data: { startDate: string; endDate: string; reason: string }) =>
-  api.patch(`/nurse-panel/bees-plus/purchases/${purchaseId}/manual-activate`, data);
-export const updateNurseBeesPlusPurchaseStatus = (purchaseId: string, data: any) =>
-  api.patch(`/nurse-panel/bees-plus/purchases/${purchaseId}/status`, data);
-export const getNurseInsuranceDetail = (id: string) =>
-  api.get(`/nurse-panel/insurance/${id}`);
-export const updateNurseInsuranceStatus = (id: string, data: any) =>
-  api.patch(`/nurse-panel/insurance/${id}/status`, data);
-export const getNurseInsuranceChildren = (id: string) =>
-  api.get(`/nurse-panel/insurance/${id}/children`);
-export const updateNurseInsuranceChild = (id: string, childId: string, data: any) =>
-  api.patch(`/nurse-panel/insurance/${id}/children/${childId}`, data);
-export const updateNurseInsuranceMemberMedical = (id: string, memberId: string, data: any) =>
-  api.patch(`/nurse-panel/insurance/${id}/members/${memberId}/medical`, data);
-export const getClinicInsurancePlans = (clinicId: string, onlyActive?: boolean) =>
-  api.get(`/clinic-insurance/plans/clinic/${clinicId}${onlyActive !== undefined ? `?onlyActive=${onlyActive}` : ''}`);
-export const createClinicInsurancePlan = (data: any) =>
-  api.post('/clinic-insurance/plans', data);
-export const updateClinicInsurancePlan = (planId: string, data: any) =>
-  api.patch(`/clinic-insurance/plans/${planId}`, data);
-export const deleteClinicInsurancePlan = (planId: string) =>
-  api.delete(`/clinic-insurance/plans/${planId}`);
-export const getClinicInsurancePurchases = (clinicId: string) =>
-  api.get(`/clinic-insurance/purchases/clinic/${clinicId}`);
-export const updateInsurancePurchaseStatus = (purchaseId: string, data: any) =>
-  api.patch(`/clinic-insurance/purchases/${purchaseId}/status`, data);
-export const updateClinicInsuranceMemberMedical = (purchaseId: string, memberId: string, data: any) =>
-  api.patch(`/clinic-insurance/purchases/${purchaseId}/members/${memberId}/medical`, data);
 
 export default api;
 
@@ -407,12 +366,21 @@ export const deleteClinicTvAd = (id: string) => api.delete(`/admin/clinic-tv/ads
 
 // ─── Bee's Plus paneli (plus.bees.uz, faqat founder) ───
 export const getPlusOverview = () => api.get('/admin/bees-plus/overview');
+export type PlusTier = { months: 1 | 3 | 6 | 12; price: number; active: boolean };
+/** Muddat narxlari (1/3/6/12 oy): narx — bir kishi uchun butun muddatga. */
+export const getPlusTiers = () => api.get<PlusTier[]>('/admin/bees-plus/tiers');
+export const savePlusTiers = (tiers: PlusTier[]) => api.put<PlusTier[]>('/admin/bees-plus/tiers', { tiers });
+/** Obuna muddati: addMonths (manfiy — qisqartirish) yoki aniq tugash sanasi (YYYY-MM-DD). */
+export const setPlusPurchasePeriod = (id: string, data: { addMonths?: number; endDate?: string }) =>
+  api.patch(`/admin/bees-plus/purchases/${encodeURIComponent(id)}/period`, data);
 export const getPlusPlans = () => api.get('/admin/bees-plus/plans');
 export const createPlusPlan = (data: Record<string, unknown>) => api.post('/admin/bees-plus/plans', data);
 export const updatePlusPlan = (id: string, data: Record<string, unknown>) => api.patch(`/admin/bees-plus/plans/${encodeURIComponent(id)}`, data);
 export const getPlusPurchases = (params: { q?: string; status?: string } = {}) => api.get('/admin/bees-plus/purchases', { params });
 export const setPlusPurchaseStatus = (id: string, status: string, comment?: string) =>
   api.patch(`/admin/bees-plus/purchases/${encodeURIComponent(id)}/status`, { status, comment });
+/** Naqd to'lov qabul qilindi: to'lov yoziladi va obuna faollashadi. */
+export const confirmPlusCash = (id: string) => api.post(`/admin/bees-plus/purchases/${encodeURIComponent(id)}/cash-paid`, {});
 export const getPlusChats = (status?: string) => api.get('/admin/bees-plus/chats', { params: status ? { status } : {} });
 export const replyPlusChat = (id: string, message: string) => api.post(`/admin/bees-plus/chats/${encodeURIComponent(id)}/reply`, { message });
 export const setPlusChatStatus = (id: string, status: string) => api.patch(`/admin/bees-plus/chats/${encodeURIComponent(id)}/status`, { status });

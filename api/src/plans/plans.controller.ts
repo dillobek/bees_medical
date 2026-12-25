@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsInt, IsOptional, IsString, IsUrl, Matches, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsOptional, IsString, IsUrl, Matches, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Actor, CurrentActor, Public, RateLimit, Roles, assertSelfUser } from '../common/security';
 import { DoctorSubscriptionsService } from './doctor-subscriptions.service';
 import { InsuranceService } from './insurance.service';
@@ -22,6 +22,7 @@ export class PurchaseDto {
   @IsString() @Matches(/^\d{14}$/, { message: 'JSHSHIR 14 ta raqam bo‘lishi kerak' }) holderPnfl: string;
   @IsOptional() @IsString() @MaxLength(12) passportSeries?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) numberOfPersons?: number;
+  @IsOptional() @Type(() => Number) @IsIn([1, 3, 6, 12], { message: 'Muddat 1, 3, 6 yoki 12 oy bo‘lishi kerak' }) durationMonths?: number;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(20) @ValidateNested({ each: true }) @Type(() => MemberDto) members: MemberDto[];
 }
 
@@ -86,6 +87,12 @@ export class PlansController {
   @Post('clinic-insurance/purchases/:id/pay-becoin')
   payInsurance(@Param('id') id: string, @Body() dto: UserRefDto, @CurrentActor() actor: Actor) {
     return this.insurance.payWithBeCoin(who(actor, dto.userId), id);
+  }
+
+  @RateLimit({ limit: 20, windowSec: 60 * 60, bucket: 'insurance-cash' })
+  @Post('clinic-insurance/purchases/:id/pay-cash')
+  payCash(@Param('id') id: string, @Body() dto: UserRefDto, @CurrentActor() actor: Actor) {
+    return this.insurance.requestCash(who(actor, dto.userId), id);
   }
 
   @Get('clinic-insurance/purchases/my/:userId')

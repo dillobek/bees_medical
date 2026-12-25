@@ -3,10 +3,13 @@ import { PrismaService } from '../common/prisma.service';
 import { ClickService } from '../billing/click.service';
 import { addMonths, FulfillmentService } from '../billing/fulfillment.service';
 import { WalletService } from '../billing/wallet.service';
+import { PlusPricingService } from './plus-pricing.service';
 
 const PNFL = /^\d{14}$/;
 const LIVE_STATUSES = ['ACTIVE', 'APPROVED', 'INSURANCE_ACTIVATED', 'MEDICAL_CHECK_PASSED', 'WAITING_MEDICAL_CHECK'];
 const RENEW_WINDOW_DAYS = 5;
+/** Naqd to'lov so'ralgan arizalar belgisi (panelda va takroriy arizalarni bekor qilishda ishlatiladi). */
+export const CASH_COMMENT = 'Naqd to‘lov: to‘lov qabul qilingach faollashadi';
 
 export interface PurchaseInput {
   holderFirstName: string;
@@ -14,10 +17,21 @@ export interface PurchaseInput {
   holderPhone: string;
   holderPnfl: string;
   numberOfPersons?: number;
+  /** Obuna muddati (1, 3, 6 yoki 12 oy). Ko'rsatilmasa — 1 oy (eski mijozlar). */
+  durationMonths?: number;
   members: { firstName: string; lastName: string; pnfl: string; relation?: string; fatherName?: string }[];
 }
 
-/** Bee's Plus — klinika oilaviy sug'urtasi. Narx: har bir kishi uchun oyiga, to'lov oyma-oy. */
+/** Ikki sana orasidagi to'liq oylar soni (to'lov davri uzunligi). */
+export function monthsBetween(start: Date, end: Date) {
+  return Math.max(1, Math.round((end.getTime() - start.getTime()) / (30.44 * 24 * 3600 * 1000)));
+}
+
+/**
+ * Bee's Plus obunasi. Narx muddat bo'yicha (1/3/6/12 oy, plus.bees.uz panelida belgilanadi):
+ * bitta to'lov butun muddatni qoplaydi, uzaytirish ham shu muddatga bo'ladi.
+ * Eski arizalar (oyma-oy to'lov, durationMonths=12) avvalgidek oyma-oy davom etadi.
+ */
 @Injectable()
 export class InsuranceService {
   constructor(
@@ -25,6 +39,7 @@ export class InsuranceService {
     private readonly wallet: WalletService,
     private readonly click: ClickService,
     private readonly fulfillment: FulfillmentService,
+    private readonly pricing: PlusPricingService,
   ) {}
 
   async plans() {
@@ -55,14 +70,16 @@ export class InsuranceService {
     if (persons < (plan.minPersons || 1)) throw new BadRequestException(`Kamida ${plan.minPersons} kishi bo‘lishi kerak`);
     if (plan.maxPersons && persons > plan.maxPersons) throw new BadRequestException(`Ko‘pi bilan ${plan.maxPersons} kishi`);
 
-    // Shu odamlar uchun allaqachon to'lov kutilayotgan ariza bo'lsa — eskisini bekor qilamiz (takroriy bosish).
+    // To'lov kutilayotgan yoki "naqd to'layman" deb qoldirilgan eski ariza bo'lsa — eskisini bekor qilamiz (takroriy bosish).
     await this.prisma.clinic_insurance_purchases.updateMany({
-      where: { userId, planId, status: 'PAYMENT_PENDING' },
+      where: { userId, planId, OR: [{ status: 'PAYMENT_PENDING' }, { status: 'PENDING', comment: CASH_COMMENT }] },
       data: { status: 'REJECTED', comment: 'Yangi ariza bilan almashtirildi' },
     });
 
+    const months = dto.durationMonths ?? 1;
+    const tier = await this.pricing.tierFor(months);
     const now = new Date();
-    const total = plan.pricePerPerson * persons;
+    const total = tier.price * persons;
     const purchase = await this.prisma.clinic_insurance_purchases.create({
       data: {
         planId,
@@ -72,9 +89,9 @@ export class InsuranceService {
         holderPhone: dto.holderPhone.trim().slice(0, 30),
         holderPnfl: dto.holderPnfl,
         numberOfPersons: persons,
-        pricePerPerson: plan.pricePerPerson,
+        pricePerPerson: tier.price,
         totalPrice: total,
-        durationMonths: plan.durationMonths,
+        durationMonths: months,
         status: 'PAYMENT_PENDING',
         clinic_insurance_members: {
           create: members.map((m) => ({
@@ -86,7 +103,7 @@ export class InsuranceService {
           })),
         },
         clinic_insurance_payments: {
-          create: { periodIndex: 1, periodStart: now, periodEnd: addMonths(now, 1), amount: total, status: 'PENDING', payerName: `${dto.holderLastName} ${dto.holderFirstName}`.trim() },
+          create: { periodIndex: 1, periodStart: now, periodEnd: addMonths(now, months), amount: total, status: 'PENDING', payerName: `${dto.holderLastName} ${dto.holderFirstName}`.trim() },
         },
       },
       include: { clinic_insurance_payments: true, clinic_insurance_members: true },
@@ -170,14 +187,18 @@ export class InsuranceService {
     }
     const last = await this.prisma.clinic_insurance_payments.findFirst({ where: { purchaseId: purchase.id }, orderBy: { periodIndex: 'desc' } });
     const nextIndex = (last?.periodIndex ?? 0) + 1;
-    if (purchase.durationMonths && nextIndex > purchase.durationMonths) throw new BadRequestException('Paket muddatidagi barcha oylar to‘langan');
+    // Davr uzunligi oldingi to'lovdan olinadi: yangi arizalarda u butun muddat (1/3/6/12 oy),
+    // eski arizalarda 1 oy — ular paket muddati (masalan 12 oy) tugaguncha oyma-oy to'lanadi.
+    const periodMonths = last ? monthsBetween(last.periodStart, last.periodEnd) : purchase.durationMonths || 1;
+    const legacyMonthly = periodMonths < (purchase.durationMonths || 1);
+    if (legacyMonthly && nextIndex > purchase.durationMonths) throw new BadRequestException('Paket muddatidagi barcha oylar to‘langan');
     const now = new Date();
     const start = last && last.periodEnd > now ? last.periodEnd : now;
     if (last && last.periodEnd.getTime() - now.getTime() > RENEW_WINDOW_DAYS * 24 * 3600 * 1000) {
       throw new BadRequestException('Joriy oy to‘langan. Keyingi oyni muddat yaqinlashganda to‘lashingiz mumkin');
     }
     return this.prisma.clinic_insurance_payments.create({
-      data: { purchaseId: purchase.id, periodIndex: nextIndex, periodStart: start, periodEnd: addMonths(start, 1), amount: purchase.totalPrice, status: 'PENDING', payerName: `${purchase.holderLastName} ${purchase.holderFirstName}` },
+      data: { purchaseId: purchase.id, periodIndex: nextIndex, periodStart: start, periodEnd: addMonths(start, periodMonths), amount: purchase.totalPrice, status: 'PENDING', payerName: `${purchase.holderLastName} ${purchase.holderFirstName}` },
     });
   }
 
@@ -206,6 +227,50 @@ export class InsuranceService {
       await this.prisma.clinic_insurance_payments.update({ where: { id: pay.id }, data: { merchantTransId } });
     }
     return { paymentId: pay.id, merchantTransId, amount: pay.amount };
+  }
+
+  /**
+   * Naqd to'lov: bemor arizani "naqd to'layman" deb yuboradi. Obuna darhol faollashmaydi —
+   * Bee's Plus panelida to'lov qabul qilingach (confirmCash) faollashadi.
+   */
+  async requestCash(userId: string, purchaseId: string) {
+    const purchase = await this.prisma.clinic_insurance_purchases.findFirst({ where: { id: purchaseId, userId } });
+    if (!purchase) throw new NotFoundException('Ariza topilmadi');
+    if (purchase.status !== 'PAYMENT_PENDING' && purchase.status !== 'PENDING') throw new BadRequestException('Bu ariza uchun naqd to‘lov tanlab bo‘lmaydi');
+    const pay = await this.payable(userId, { purchaseId });
+    await this.prisma.$transaction([
+      // Shu bemorning boshqa "naqd kutilmoqda" arizalari (takroriy bosish) bekor qilinadi.
+      this.prisma.clinic_insurance_purchases.updateMany({
+        where: { userId, id: { not: purchaseId }, status: 'PENDING', comment: CASH_COMMENT },
+        data: { status: 'REJECTED', comment: 'Yangi ariza bilan almashtirildi' },
+      }),
+      this.prisma.clinic_insurance_purchases.update({ where: { id: purchaseId }, data: { status: 'PENDING', comment: CASH_COMMENT } }),
+      this.prisma.clinic_insurance_payments.update({ where: { id: pay.id }, data: { paymentMethod: 'CASH' } }),
+    ]);
+    const list = await this.myPurchases(userId);
+    return list.find((p) => p.id === purchaseId);
+  }
+
+  /** Bee's Plus paneli: naqd to'lov qabul qilindi — to'lov yoziladi, obuna faollashadi, bemorga xabar boradi. */
+  async confirmCash(purchaseId: string) {
+    const purchase = await this.prisma.clinic_insurance_purchases.findUnique({ where: { id: purchaseId } });
+    if (!purchase) throw new NotFoundException('Ariza topilmadi');
+    const userId = purchase.userId;
+    if (!userId) throw new BadRequestException('Ariza foydalanuvchiga bog‘lanmagan');
+    const pay = await this.payable(userId, { purchaseId });
+    await this.prisma.$transaction(async (tx) => {
+      const done = await this.fulfillment.insurancePaid(tx, pay.id, 'CASH');
+      if (!done) throw new BadRequestException('To‘lov allaqachon qabul qilingan');
+      await tx.user_notifications.create({
+        data: {
+          userId,
+          title: "Bee's Plus faollashdi",
+          body: `Naqd to‘lov qabul qilindi (${pay.amount.toLocaleString('ru-RU')} so‘m). Obunangiz faol.`,
+          deepLink: 'bees-plus',
+        },
+      });
+    });
+    return this.prisma.clinic_insurance_purchases.findUnique({ where: { id: purchaseId } });
   }
 
   /** Bemor o'z arizasini faqat to'lovdan oldin bekor qila oladi. */

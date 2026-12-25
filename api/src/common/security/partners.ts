@@ -4,6 +4,7 @@ import { isIP } from 'net';
 /**
  * Tashqi servislar (hamkorlar) uchun whitelist.
  *
+ * Hamkorlar faqat https://api.bees.uz/api/... orqali, o'z kaliti bilan (X-API-Key) kiradi.
  * Har bir hamkor yagona .env da shunday qo'shiladi (NOM — lotin harflari/raqam/_):
  *   PARTNER_<NOM>_KEY=<kamida 32 belgi, openssl rand -hex 32>
  *   PARTNER_<NOM>_IPS=203.0.113.10,198.51.100.0/24      (majburiy — faqat shu manzillardan)

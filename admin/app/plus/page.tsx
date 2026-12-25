@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import {
-  BadgeDollarSign, CalendarCheck, Check, CreditCard, Crown, LayoutDashboard, MessageCircle, Plus, Send, Users, X,
+  BadgeDollarSign, Banknote, CalendarCheck, CalendarClock, Check, CreditCard, Crown, Hourglass, LayoutDashboard, MessageCircle, Plus, Save, Send, Users, X,
 } from "lucide-react";
 import PanelShell, { BeesMark, type PanelNavGroup } from "../../components/panel/PanelShell";
 import { Badge, Button, DataTable, Drawer, Field, FilterSelect, PersonCell, Toggle, Toolbar, fieldClass, formatDate, formatDateTime, type Column } from "../../components/panel/kit";
@@ -12,8 +12,9 @@ import { Card, CardHeader, ErrorState, Segmented, SkeletonGrid, StatTile, format
 import AdminLogin from "../admin/components/AdminLogin";
 import { useAuthStore } from "../../lib/store";
 import {
-  createPlusPlan, getClinics, getPlusAppointments, getPlusChats, getPlusOverview, getPlusPayments, getPlusPlans, getPlusPurchases,
-  replyPlusChat, setPlusChatStatus, setPlusPurchaseStatus, updatePlusPlan,
+  createPlusPlan, getClinics, getPlusAppointments, getPlusChats, getPlusOverview, getPlusPayments, getPlusPlans, getPlusPurchases, getPlusTiers,
+  confirmPlusCash, replyPlusChat, savePlusTiers, setPlusChatStatus, setPlusPurchasePeriod, setPlusPurchaseStatus, updatePlusPlan,
+  type PlusTier,
 } from "../../lib/api";
 
 type Tab = "overview" | "purchases" | "chats" | "appointments" | "payments" | "pricing";
@@ -26,6 +27,16 @@ const person = (u: any, fallback?: { first?: string; last?: string; phone?: stri
   name: [u?.firstName || fallback?.first, u?.lastName || fallback?.last].filter(Boolean).join(" ") || "—",
   phone: u?.phone || fallback?.phone || "",
 });
+
+const TERM_LABEL: Record<number, string> = { 1: "1 oylik", 3: "3 oylik", 6: "6 oylik", 12: "12 oylik" };
+const termLabel = (m?: number) => (m ? TERM_LABEL[m] || `${m} oylik` : "—");
+const ACTIVE_STATUSES = ["ACTIVE", "APPROVED", "INSURANCE_ACTIVATED"];
+/** Tugashiga qolgan kun (o'tgan bo'lsa manfiy); sana yo'q bo'lsa null. */
+const daysLeft = (end?: string | null) => (end ? Math.ceil((new Date(end).getTime() - Date.now()) / 864e5) : null);
+const isoDay = (d?: string | null) => (d ? new Date(d).toISOString().slice(0, 10) : "");
+
+/** Bemor ilovada "naqd to'layman" deb tanlagan va pul hali qabul qilinmagan. */
+const cashPending = (r: any) => (r?.payments || []).some((p: any) => p.paymentMethod === "CASH" && ["PENDING", "PREPARED"].includes(p.status));
 
 const PURCHASE_STATUS: Record<string, { label: string; tone: "success" | "warning" | "danger" | "neutral" | "info" | "brand" }> = {
   ACTIVE: { label: "Faol", tone: "success" },
@@ -59,11 +70,11 @@ const PAYMENT_STATUS: Record<string, { label: string; tone: "success" | "warning
 const groups: PanelNavGroup<Tab>[] = [
   { label: "Bosh sahifa", items: [{ key: "overview", label: "Umumiy holat", icon: LayoutDashboard, description: "Obunadorlar, tushum va kutilayotgan ishlar." }] },
   { label: "Bee's Plus", icon: Crown, items: [
-    { key: "purchases", label: "Obunalar", icon: Users, description: "Arizalarni tasdiqlang, rad eting, muddatini kuzating." },
+    { key: "purchases", label: "Obunalar", icon: Users, description: "Arizalarni tasdiqlang, naqd to‘lovni qabul qiling, muddatini uzaytiring yoki qisqartiring." },
     { key: "chats", label: "Chatlar", icon: MessageCircle, description: "Faqat Plus obunadorlarining murojaatlari." },
     { key: "appointments", label: "Navbatlar", icon: CalendarCheck, description: "Plus obunadorlarining shifokor navbatlari." },
-    { key: "payments", label: "To‘lovlar", icon: CreditCard, description: "Bee's Plus oylik to‘lovlari." },
-    { key: "pricing", label: "Narx va paketlar", icon: BadgeDollarSign, description: "Narx shu yerda o‘zgaradi — ilova va WebApp darhol yangi narxni ko‘rsatadi." },
+    { key: "payments", label: "To‘lovlar", icon: CreditCard, description: "Bee's Plus to‘lovlari: Click, BeCoin va naqd." },
+    { key: "pricing", label: "Narxlar va muddatlar", icon: BadgeDollarSign, description: "1, 3, 6 va 12 oylik narxlar shu yerda — ilova darhol yangi narxlarni ko‘rsatadi." },
   ] },
 ];
 
@@ -71,13 +82,15 @@ export default function PlusPanelPage() {
   const router = useRouter();
   const { adminUser, adminRole, setAdminUser, clearAdmin, _hasHydrated } = useAuthStore();
   const [tab, setTab] = useState<Tab>("overview");
+  const [purchaseFilter, setPurchaseFilter] = useState("");
 
   useEffect(() => {
     const fromHash = window.location.hash.replace("#", "") as Tab;
     if (groups.some((g) => g.items.some((i) => i.key === fromHash))) setTab(fromHash);
   }, []);
-  const changeTab = (next: Tab) => {
+  const changeTab = (next: Tab, filter = "") => {
     setTab(next);
+    setPurchaseFilter(filter);
     try { window.history.replaceState(null, "", `#${next}`); } catch { /* ignore */ }
   };
 
@@ -106,7 +119,7 @@ export default function PlusPanelPage() {
       user={{ name: adminUser?.fullName || adminUser?.username || adminUser?.phone || "Founder", subtitle: "Bee's Plus" }}
     >
       {tab === "overview" && <Overview onNavigate={changeTab} />}
-      {tab === "purchases" && <Purchases />}
+      {tab === "purchases" && <Purchases key={purchaseFilter} initialStatus={purchaseFilter} />}
       {tab === "chats" && <Chats />}
       {tab === "appointments" && <Appointments />}
       {tab === "payments" && <Payments />}
@@ -137,38 +150,74 @@ function useLoad<T>(loader: () => Promise<{ data: T }>, deps: unknown[] = []) {
 
 /* ─── Umumiy holat ─── */
 
-function Overview({ onNavigate }: { onNavigate: (t: Tab) => void }) {
+function Overview({ onNavigate }: { onNavigate: (t: Tab, filter?: string) => void }) {
   const { data, error, loading, reload } = useLoad<any>(getPlusOverview);
   if (loading && !data) return <SkeletonGrid tiles={8} />;
   if (error) return <ErrorState message={error} onRetry={reload} />;
   const d = data || {};
+  const selling = ((d.tiers || []) as PlusTier[]).filter((t) => t.active);
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <StatTile label="Faol obunadorlar" value={d.subscribers ?? 0} hint={`${d.coveredPersons ?? 0} kishi himoyada`} icon={Crown} tone="honey" onClick={() => onNavigate("purchases")} />
-        <StatTile label="Yangi arizalar" value={d.pendingRequests ?? 0} hint="Ko‘rib chiqilishi kerak" icon={Users} tone="warning" onClick={() => onNavigate("purchases")} />
+        <StatTile label="Faol obunadorlar" value={d.subscribers ?? 0} hint={`${d.coveredPersons ?? 0} kishi himoyada`} icon={Crown} tone="honey" onClick={() => onNavigate("purchases", "ACTIVE_NOW")} />
+        <StatTile label="Yangi arizalar" value={d.pendingRequests ?? 0} hint="Ko‘rib chiqilishi kerak" icon={Users} tone="warning" onClick={() => onNavigate("purchases", "PENDING")} />
+        <StatTile label="Tugayotgan obunalar" value={d.expiringSoon ?? 0} hint="7 kun ichida tugaydi" icon={Hourglass} tone="warning" onClick={() => onNavigate("purchases", "EXPIRING")} />
         <StatTile label="Ochiq chatlar" value={d.openChats ?? 0} hint="Javob kutmoqda" icon={MessageCircle} tone="warning" onClick={() => onNavigate("chats")} />
         <StatTile label="Kelgusi navbatlar" value={d.upcomingVisits ?? 0} hint="Obunadorlarniki" icon={CalendarCheck} onClick={() => onNavigate("appointments")} />
         <StatTile label="Bu oy tushum" value={formatMoney(d.revenueMonth ?? 0)} icon={CreditCard} tone="positive" onClick={() => onNavigate("payments")} />
         <StatTile label="Jami tushum" value={formatMoney(d.revenueTotal ?? 0)} icon={CreditCard} tone="positive" />
-        <StatTile label="Joriy narx" value={d.pricePerPerson ? formatMoney(d.pricePerPerson) : "—"} hint="bir kishi, oyiga" icon={BadgeDollarSign} tone="honey" onClick={() => onNavigate("pricing")} />
         <StatTile label="Obuna bo‘lmaganlar" value={d.nonSubscribers ?? 0} hint={`Jami ${d.totalUsers ?? 0} foydalanuvchi`} icon={Users} />
       </div>
+      <Card>
+        <CardHeader icon={BadgeDollarSign} title="Sotuvdagi muddatlar" subtitle="Bir kishi uchun narx. O‘zgartirish — «Narxlar va muddatlar» bo‘limida."
+          action={<Button variant="secondary" onClick={() => onNavigate("pricing")}>O‘zgartirish</Button>} />
+        {selling.length ? (
+          <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {selling.map((t) => (
+              <div key={t.months} className="rounded-xl border border-line p-3">
+                <p className="text-xs text-ink-400">{termLabel(t.months)}</p>
+                <p className="mt-1 text-lg font-semibold tabular-nums text-ink-900">{formatMoney(t.price)}</p>
+                {t.months > 1 && <p className="text-xs text-ink-400">oyiga {formatMoney(Math.round(t.price / t.months))}</p>}
+              </div>
+            ))}
+          </div>
+        ) : <p className="mt-3 text-sm text-ink-400">Hozir sotuvda muddat yo‘q — ilovada Bee&apos;s Plus sotib olib bo‘lmaydi.</p>}
+      </Card>
     </div>
   );
 }
 
 /* ─── Obunalar ─── */
 
-function Purchases() {
+function Purchases({ initialStatus = "" }: { initialStatus?: string }) {
   const [q, setQ] = useState("");
-  const [status, setStatus] = useState("");
-  const [query, setQuery] = useState({ q: "", status: "" });
+  const [status, setStatus] = useState(initialStatus);
+  const [query, setQuery] = useState({ q: "", status: initialStatus });
   useEffect(() => { const t = setTimeout(() => setQuery({ q, status }), 300); return () => clearTimeout(t); }, [q, status]);
   const { data, error, loading, reload } = useLoad<any[]>(() => getPlusPurchases(query), [query.q, query.status]);
   const [open, setOpen] = useState<any>(null);
   const [busy, setBusy] = useState(false);
   const [comment, setComment] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const openRow = (r: any) => { setOpen(r); setComment(""); setEndDate(isoDay(r.endDate)); };
+
+  /** Muddatni o'zgartirish: oy qo'shish/ayirish yoki aniq tugash sanasi. */
+  const changePeriod = async (data: { addMonths?: number; endDate?: string }) => {
+    if (!open) return;
+    setBusy(true);
+    try {
+      const { data: updated } = await setPlusPurchasePeriod(open.id, data);
+      toast.success(`Muddat yangilandi: ${formatDate(updated?.endDate)} gacha`);
+      const next = { ...open, ...updated };
+      setOpen(next);
+      setEndDate(isoDay(next.endDate));
+      await reload();
+    } catch (e) {
+      toast.error(errMsg(e, "Muddat o‘zgarmadi"));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const act = async (next: string) => {
     if (!open) return;
@@ -187,13 +236,32 @@ function Purchases() {
     }
   };
 
+  const cashPaid = async () => {
+    if (!open) return;
+    setBusy(true);
+    try {
+      await confirmPlusCash(open.id);
+      toast.success("Naqd to‘lov qabul qilindi — obuna faollashdi");
+      setOpen(null);
+      await reload();
+    } catch (e) {
+      toast.error(errMsg(e, "To‘lov yozilmadi"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const columns: Column<any>[] = [
     { key: "who", header: "Obunador", render: (r) => { const p = person(r.user, { first: r.holderFirstName, last: r.holderLastName, phone: r.holderPhone }); return <PersonCell name={p.name} sub={p.phone} />; } },
     { key: "plan", header: "Paket", hideBelow: "md", render: (r) => <span>{r.plan?.nameUz || "Bee's Plus"}<span className="block text-xs text-ink-400">{r.plan?.clinic?.nameUz}</span></span> },
     { key: "persons", header: "Kishi", align: "center", render: (r) => r.numberOfPersons },
-    { key: "total", header: "Oyiga", align: "right", hideBelow: "lg", render: (r) => formatMoney(r.pricePerPerson * r.numberOfPersons) },
-    { key: "status", header: "Holat", render: (r) => { const s = PURCHASE_STATUS[r.status] || { label: r.status, tone: "neutral" as const }; return <Badge tone={s.tone}>{s.label}</Badge>; } },
-    { key: "end", header: "Tugash", hideBelow: "lg", render: (r) => formatDate(r.endDate) },
+    { key: "term", header: "Muddat", hideBelow: "md", render: (r) => termLabel(r.durationMonths) },
+    { key: "total", header: "Summa", align: "right", hideBelow: "lg", render: (r) => formatMoney(r.totalPrice ?? r.pricePerPerson * r.numberOfPersons) },
+    { key: "status", header: "Holat", render: (r) => { const s = PURCHASE_STATUS[r.status] || { label: r.status, tone: "neutral" as const }; return <span className="inline-flex flex-wrap gap-1"><Badge tone={s.tone}>{s.label}</Badge>{cashPending(r) && <Badge tone="warning" dot={false}>Naqd to‘lov</Badge>}</span>; } },
+    { key: "end", header: "Tugash", hideBelow: "lg", render: (r) => {
+      const left = ACTIVE_STATUSES.includes(r.status) ? daysLeft(r.endDate) : null;
+      return <span className="tabular-nums">{formatDate(r.endDate)}{left !== null && <span className={`block text-xs ${left <= 7 ? "text-orange-600" : "text-ink-400"}`}>{left > 0 ? `${left} kun qoldi` : "tugagan"}</span>}</span>;
+    } },
   ];
 
   return (
@@ -202,6 +270,7 @@ function Purchases() {
         filters={<FilterSelect label="Holat" value={status} onChange={setStatus} options={[
           { value: "", label: "Barcha holatlar" },
           { value: "ACTIVE_NOW", label: "Hozir faol" },
+          { value: "EXPIRING", label: "7 kunda tugaydi" },
           { value: "PENDING", label: "Yangi arizalar" },
           { value: "PAYMENT_PENDING", label: "To‘lov kutilmoqda" },
           { value: "WAITING_MEDICAL_CHECK", label: "Ko‘rik kutilmoqda" },
@@ -210,14 +279,16 @@ function Purchases() {
         ]} />}
         count={data ? `${data.length} ta` : undefined} />
       {error ? <ErrorState message={error} onRetry={reload} /> : (
-        <DataTable columns={columns} rows={data || []} rowKey={(r) => r.id} loading={loading && !data} onRowClick={(r) => { setOpen(r); setComment(""); }}
+        <DataTable columns={columns} rows={data || []} rowKey={(r) => r.id} loading={loading && !data} onRowClick={openRow}
           empty={{ title: "Obunalar topilmadi", icon: Users }} minWidth={640} />
       )}
       <Drawer open={Boolean(open)} onClose={() => setOpen(null)} title="Obuna tafsilotlari"
         subtitle={open ? person(open.user, { first: open.holderFirstName, last: open.holderLastName }).name : undefined}
         footer={open && <>
           {open.status !== "REJECTED" && <Button variant="danger" icon={X} disabled={busy} onClick={() => act("REJECTED")}>Rad etish</Button>}
-          {!["ACTIVE", "APPROVED", "INSURANCE_ACTIVATED"].includes(open.status) && <Button icon={Check} disabled={busy} onClick={() => act("ACTIVE")}>Faollashtirish</Button>}
+          {cashPending(open)
+            ? <Button icon={Banknote} disabled={busy} onClick={() => void cashPaid()}>Naqd to‘lov qabul qilindi</Button>
+            : !["ACTIVE", "APPROVED", "INSURANCE_ACTIVATED"].includes(open.status) && <Button icon={Check} disabled={busy} onClick={() => act("ACTIVE")}>Faollashtirish</Button>}
         </>}>
         {open && <>
           <Card>
@@ -225,19 +296,34 @@ function Purchases() {
               <dt className="text-ink-400">Telefon</dt><dd>{open.user?.phone || open.holderPhone}</dd>
               <dt className="text-ink-400">Holat</dt><dd>{PURCHASE_STATUS[open.status]?.label || open.status}</dd>
               <dt className="text-ink-400">Kishi soni</dt><dd>{open.numberOfPersons}</dd>
+              <dt className="text-ink-400">Muddat</dt><dd>{termLabel(open.durationMonths)}</dd>
               <dt className="text-ink-400">Narx (kishi)</dt><dd>{formatMoney(open.pricePerPerson)}</dd>
+              <dt className="text-ink-400">Jami summa</dt><dd>{formatMoney(open.totalPrice)}</dd>
               <dt className="text-ink-400">Boshlanish</dt><dd>{formatDate(open.startDate)}</dd>
               <dt className="text-ink-400">Tugash</dt><dd>{formatDate(open.endDate)}</dd>
               <dt className="text-ink-400">Ariza sanasi</dt><dd>{formatDateTime(open.createdAt)}</dd>
             </dl>
           </Card>
+          {(ACTIVE_STATUSES.includes(open.status) || open.status === "EXPIRED") && <Card>
+            <CardHeader icon={CalendarClock} title="Muddatni boshqarish"
+              subtitle={open.endDate ? `Hozir: ${formatDate(open.endDate)} gacha${daysLeft(open.endDate)! > 0 ? ` · ${daysLeft(open.endDate)} kun qoldi` : " · tugagan"}` : "Tugash sanasi yo‘q"} />
+            <div className="mt-3 flex flex-wrap gap-2">
+              {[1, 3, 6, 12].map((m) => <Button key={m} size="sm" variant="secondary" icon={Plus} disabled={busy} onClick={() => void changePeriod({ addMonths: m })}>{m} oy</Button>)}
+              <Button size="sm" variant="ghost" disabled={busy || !open.endDate} onClick={() => void changePeriod({ addMonths: -1 })}>−1 oy</Button>
+            </div>
+            <div className="mt-3 flex gap-2">
+              <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className={`${fieldClass} flex-1`} aria-label="Tugash sanasi" />
+              <Button size="sm" icon={Save} disabled={busy || !endDate || endDate === isoDay(open.endDate)} onClick={() => void changePeriod({ endDate })}>Saqlash</Button>
+            </div>
+            <p className="mt-2 text-xs text-ink-400">Bemorga bildirishnoma boradi. O‘tgan sana qo‘yilsa obuna tugaydi.</p>
+          </Card>}
           {open.members?.length ? <Card>
             <CardHeader title="Oila a’zolari" />
             <ul className="mt-3 divide-y divide-line text-sm">{open.members.map((m: any) => <li key={m.id} className="py-2">{[m.firstName, m.lastName].filter(Boolean).join(" ")}<span className="ml-2 text-ink-400">{m.relation || ""}</span></li>)}</ul>
           </Card> : null}
           {open.payments?.length ? <Card>
             <CardHeader title="To‘lovlar" />
-            <ul className="mt-3 divide-y divide-line text-sm">{open.payments.map((p: any) => <li key={p.id} className="flex justify-between py-2"><span>{p.periodIndex + 1}-oy · {formatMoney(p.amount)}</span><Badge tone={PAYMENT_STATUS[p.status]?.tone || "neutral"}>{PAYMENT_STATUS[p.status]?.label || p.status}</Badge></li>)}</ul>
+            <ul className="mt-3 divide-y divide-line text-sm">{open.payments.map((p: any) => <li key={p.id} className="flex justify-between py-2"><span>{p.periodIndex}-to‘lov · {formatMoney(p.amount)}{p.paymentMethod ? ` · ${p.paymentMethod}` : ""}</span><Badge tone={PAYMENT_STATUS[p.status]?.tone || "neutral"}>{PAYMENT_STATUS[p.status]?.label || p.status}</Badge></li>)}</ul>
           </Card> : null}
           {open.comment ? <p className="rounded-xl bg-ink-50 p-3 text-sm text-ink-600">Izoh: {open.comment}</p> : null}
           <Field label="Izoh (rad etishda majburiy, bemorga yuboriladi)">
@@ -349,7 +435,7 @@ function Payments() {
   const total = (data || []).filter((p) => p.status === "PAID").reduce((s, p) => s + (p.amount || 0), 0);
   const columns: Column<any>[] = [
     { key: "who", header: "To‘lovchi", render: (r) => { const p = person(r.purchase?.user, { first: r.purchase?.holderFirstName, last: r.purchase?.holderLastName, phone: r.purchase?.holderPhone }); return <PersonCell name={r.payerName || p.name} sub={p.phone} />; } },
-    { key: "period", header: "Davr", hideBelow: "md", render: (r) => `${r.periodIndex + 1}-oy` },
+    { key: "period", header: "Davr", hideBelow: "md", render: (r) => <span className="tabular-nums">{formatDate(r.periodStart)} – {formatDate(r.periodEnd)}</span> },
     { key: "amount", header: "Summa", align: "right", render: (r) => <b className="tabular-nums">{formatMoney(r.amount)}</b> },
     { key: "method", header: "Usul", hideBelow: "lg", render: (r) => r.paymentMethod || "—" },
     { key: "status", header: "Holat", render: (r) => <Badge tone={PAYMENT_STATUS[r.status]?.tone || "neutral"}>{PAYMENT_STATUS[r.status]?.label || r.status}</Badge> },
@@ -365,9 +451,76 @@ function Payments() {
   );
 }
 
-/* ─── Narx va paketlar ─── */
+/* ─── Narxlar va muddatlar ─── */
 
-const emptyPlan = { id: "", clinicId: "", nameUz: "", nameRu: "", descriptionUz: "", pricePerPerson: "", durationMonths: "12", minPersons: "1", maxPersons: "", isActive: true };
+/** 1 / 3 / 6 / 12 oylik narxlar: narx — bir kishi uchun butun muddatga. */
+function TierEditor() {
+  const { data, error, loading, reload } = useLoad<PlusTier[]>(getPlusTiers);
+  const [form, setForm] = useState<{ months: PlusTier["months"]; price: string; active: boolean }[] | null>(null);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => { if (data) setForm(data.map((t) => ({ months: t.months, price: t.price ? String(t.price) : "", active: t.active }))); }, [data]);
+
+  if (error) return <ErrorState message={error} onRetry={reload} />;
+  if (loading && !form) return <SkeletonGrid tiles={4} />;
+  if (!form) return null;
+
+  const monthly = Number(form.find((t) => t.months === 1)?.price || 0);
+  const dirty = JSON.stringify(form.map((t) => [t.months, Number(t.price || 0), t.active])) !== JSON.stringify((data || []).map((t) => [t.months, t.price, t.active]));
+  const set = (months: number, patch: Partial<{ price: string; active: boolean }>) =>
+    setForm(form.map((t) => (t.months === months ? { ...t, ...patch } : t)));
+
+  const save = async () => {
+    const tiers = form.map((t) => ({ months: t.months, price: Number(t.price || 0), active: t.active }));
+    const bad = tiers.find((t) => t.active && (!Number.isInteger(t.price) || t.price < 1000));
+    if (bad) { toast.error(`${termLabel(bad.months)} narxni kiriting (kamida 1 000 so‘m)`); return; }
+    if (!tiers.some((t) => t.active)) { toast.error("Kamida bitta muddat sotuvda bo‘lishi kerak"); return; }
+    setSaving(true);
+    try {
+      await savePlusTiers(tiers);
+      toast.success("Saqlandi — ilovada yangi narxlar ko‘rinadi");
+      await reload();
+    } catch (e) {
+      toast.error(errMsg(e, "Saqlanmadi"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader icon={BadgeDollarSign} title="Obuna narxlari"
+        subtitle="Narx — bir kishi uchun butun muddatga. Bemor ilovada muddatni tanlaydi va bir marta to‘laydi. Narx o‘zgarsa, eski obunalar o‘z narxida qoladi."
+        action={<Button icon={Save} disabled={saving || !dirty} onClick={() => void save()}>{saving ? "Saqlanmoqda…" : "Saqlash"}</Button>} />
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {form.map((t) => {
+          const price = Number(t.price || 0);
+          const perMonth = price ? Math.round(price / t.months) : 0;
+          const discount = monthly && t.months > 1 && price ? Math.round((1 - price / (monthly * t.months)) * 100) : 0;
+          return (
+            <div key={t.months} className={`rounded-2xl border p-4 transition ${t.active ? "border-primary-200 bg-primary-50/40" : "border-line bg-surface opacity-80"}`}>
+              <div className="flex items-center justify-between gap-2">
+                <b className="text-ink-900">{termLabel(t.months)}</b>
+                <Toggle checked={t.active} onChange={(v) => set(t.months, { active: v })} label={`${termLabel(t.months)} sotuvda`} />
+              </div>
+              <label className="mt-3 block text-xs text-ink-400" htmlFor={`tier-${t.months}`}>Narx (so‘m, bir kishi)</label>
+              <input id={`tier-${t.months}`} inputMode="numeric" value={t.price ? Number(t.price).toLocaleString("ru-RU") : ""}
+                onChange={(e) => set(t.months, { price: e.target.value.replace(/\D/g, "").slice(0, 9) })}
+                placeholder={monthly ? (monthly * t.months).toLocaleString("ru-RU") : "350 000"} className={`${fieldClass} mt-1 tabular-nums`} />
+              <p className="mt-2 text-xs text-ink-500">
+                {t.months > 1 && perMonth ? <>oyiga {formatMoney(perMonth)}</> : t.months === 1 ? "har oy to‘lanadi" : " "}
+                {discount > 0 && <span className="ml-1 font-semibold text-positive-600">−{discount}%</span>}
+                {discount < 0 && <span className="ml-1 font-semibold text-orange-600">oylikdan qimmat</span>}
+              </p>
+              <p className="mt-1 text-xs text-ink-400">{t.active ? "Ilovada ko‘rinadi" : "Sotuvda emas"}</p>
+            </div>
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
+
+const emptyPlan = { id: "", clinicId: "", nameUz: "", nameRu: "", descriptionUz: "", minPersons: "1", maxPersons: "", isActive: true };
 
 function Pricing() {
   const { data, error, loading, reload } = useLoad<any[]>(getPlusPlans);
@@ -377,16 +530,12 @@ function Pricing() {
   useEffect(() => { getClinics().then(({ data }) => setClinics(Array.isArray(data) ? data : data?.items || [])).catch(() => setClinics([])); }, []);
 
   const save = async () => {
-    const price = Number(String(form.pricePerPerson).replace(/\s/g, ""));
-    if (!Number.isInteger(price) || price < 1000) { toast.error("Narxni to‘g‘ri kiriting (kamida 1 000 so‘m)"); return; }
     if (!form.nameUz.trim()) { toast.error("Paket nomini yozing"); return; }
     if (!form.id && !form.clinicId) { toast.error("Klinikani tanlang"); return; }
     const body: Record<string, unknown> = {
       nameUz: form.nameUz.trim(),
       nameRu: form.nameRu.trim() || undefined,
       descriptionUz: form.descriptionUz.trim() || undefined,
-      pricePerPerson: price,
-      durationMonths: Number(form.durationMonths) || 12,
       minPersons: Number(form.minPersons) || 1,
       ...(form.maxPersons ? { maxPersons: Number(form.maxPersons) } : {}),
       isActive: form.isActive,
@@ -394,8 +543,13 @@ function Pricing() {
     setSaving(true);
     try {
       if (form.id) await updatePlusPlan(form.id, body);
-      else await createPlusPlan({ ...body, clinicId: form.clinicId });
-      toast.success("Saqlandi — ilovalarda yangi narx ko‘rinadi");
+      else {
+        // Narx muddatlardan olinadi; paketga boshlang'ich oylik narx yoziladi (keyin muddatlar saqlanganda yangilanadi).
+        const tiers = (await getPlusTiers()).data || [];
+        const monthly = tiers.find((t) => t.months === 1 && t.price)?.price || 350000;
+        await createPlusPlan({ ...body, clinicId: form.clinicId, pricePerPerson: monthly, durationMonths: 1 });
+      }
+      toast.success("Saqlandi");
       setForm(null);
       await reload();
     } catch (e) {
@@ -410,24 +564,25 @@ function Pricing() {
 
   const current = (data || []).filter((p) => p.isActive && p.clinic?.isActive !== false).sort((a, b) => a.pricePerPerson - b.pricePerPerson)[0];
   const columns: Column<any>[] = [
-    { key: "name", header: "Paket", render: (r) => <span className="font-medium text-ink-900">{r.nameUz}{current?.id === r.id && <span className="ml-2"><Badge tone="brand" dot={false}>Ilovada ko‘rsatiladi</Badge></span>}<span className="block text-xs font-normal text-ink-400">{r.clinic?.nameUz}</span></span> },
-    { key: "price", header: "Narx (kishi/oy)", align: "right", render: (r) => <b className="tabular-nums">{formatMoney(r.pricePerPerson)}</b> },
-    { key: "term", header: "Muddat", hideBelow: "md", render: (r) => `${r.durationMonths} oy` },
+    { key: "name", header: "Paket", render: (r) => <span className="font-medium text-ink-900">{r.nameUz}{current?.id === r.id && <span className="ml-2"><Badge tone="brand" dot={false}>Ilovada ishlatiladi</Badge></span>}</span> },
+    { key: "clinic", header: "Klinika", hideBelow: "md", render: (r) => r.clinic?.nameUz || "—" },
+    { key: "persons", header: "Kishi soni", align: "center", hideBelow: "md", render: (r) => `${r.minPersons}–${r.maxPersons ?? "∞"}` },
     { key: "buyers", header: "Arizalar", align: "center", hideBelow: "lg", render: (r) => r.purchases },
     { key: "active", header: "Faol", align: "center", render: (r) => <Toggle checked={r.isActive} onChange={(v) => void toggle(r, v)} label="Faol" /> },
   ];
 
   return (
     <div className="space-y-4">
+      <TierEditor />
       <Card>
-        <CardHeader icon={BadgeDollarSign} title={current ? `Joriy narx: ${formatMoney(current.pricePerPerson)} / kishi / oy` : "Faol paket yo‘q"}
-          subtitle="Mobil ilova va WebApp eng arzon faol paket narxini ko‘rsatadi. Narx o‘zgarsa, eski obunalar o‘z narxida qoladi — yangi narx faqat yangi arizalarga."
-          action={<Button icon={Plus} onClick={() => setForm({ ...emptyPlan })}>Yangi paket</Button>} />
+        <CardHeader icon={Crown} title="Paket va klinika"
+          subtitle="Obunadorlar xizmat oladigan klinika va oiladagi kishi soni chegarasi. Ilova faol paketni ishlatadi."
+          action={<Button variant="secondary" icon={Plus} onClick={() => setForm({ ...emptyPlan })}>Yangi paket</Button>} />
       </Card>
       {error ? <ErrorState message={error} onRetry={reload} /> : (
         <DataTable columns={columns} rows={data || []} rowKey={(r) => r.id} loading={loading && !data}
-          onRowClick={(r) => setForm({ id: r.id, clinicId: r.clinicId, nameUz: r.nameUz || "", nameRu: r.nameRu || "", descriptionUz: r.descriptionUz || "", pricePerPerson: String(r.pricePerPerson), durationMonths: String(r.durationMonths), minPersons: String(r.minPersons), maxPersons: r.maxPersons ? String(r.maxPersons) : "", isActive: r.isActive })}
-          empty={{ title: "Paketlar yo‘q", text: "Yangi paket qo‘shing — narx ilovalarda shu yerdan olinadi.", icon: BadgeDollarSign }} minWidth={560} />
+          onRowClick={(r) => setForm({ id: r.id, clinicId: r.clinicId, nameUz: r.nameUz || "", nameRu: r.nameRu || "", descriptionUz: r.descriptionUz || "", minPersons: String(r.minPersons), maxPersons: r.maxPersons ? String(r.maxPersons) : "", isActive: r.isActive })}
+          empty={{ title: "Paketlar yo‘q", text: "Yangi paket qo‘shing — obuna shu klinikaga bog‘lanadi.", icon: Crown }} minWidth={520} />
       )}
       <Drawer open={Boolean(form)} onClose={() => setForm(null)} title={form?.id ? "Paketni tahrirlash" : "Yangi paket"}
         footer={<><Button variant="secondary" onClick={() => setForm(null)}>Bekor qilish</Button><Button disabled={saving} onClick={() => void save()}>{saving ? "Saqlanmoqda…" : "Saqlash"}</Button></>}>
@@ -438,18 +593,15 @@ function Pricing() {
               {clinics.map((c) => <option key={c.id} value={c.id}>{c.nameUz}</option>)}
             </select>
           </Field>}
-          <Field label="Narx — bir kishi uchun, oyiga (so‘m)" required>
-            <input inputMode="numeric" value={form.pricePerPerson} onChange={(e) => setForm({ ...form, pricePerPerson: e.target.value.replace(/[^\d]/g, "") })} placeholder="350000" className={fieldClass} />
-          </Field>
           <Field label="Paket nomi (o‘zbekcha)" required><input value={form.nameUz} onChange={(e) => setForm({ ...form, nameUz: e.target.value })} maxLength={120} className={fieldClass} /></Field>
           <Field label="Paket nomi (ruscha)"><input value={form.nameRu} onChange={(e) => setForm({ ...form, nameRu: e.target.value })} maxLength={120} className={fieldClass} /></Field>
           <Field label="Tavsif"><textarea value={form.descriptionUz} onChange={(e) => setForm({ ...form, descriptionUz: e.target.value })} rows={3} maxLength={2000} className={fieldClass} /></Field>
-          <div className="grid grid-cols-3 gap-3">
-            <Field label="Muddat (oy)"><input inputMode="numeric" value={form.durationMonths} onChange={(e) => setForm({ ...form, durationMonths: e.target.value.replace(/\D/g, "") })} className={fieldClass} /></Field>
+          <div className="grid grid-cols-2 gap-3">
             <Field label="Kamida kishi"><input inputMode="numeric" value={form.minPersons} onChange={(e) => setForm({ ...form, minPersons: e.target.value.replace(/\D/g, "") })} className={fieldClass} /></Field>
             <Field label="Ko‘pi bilan"><input inputMode="numeric" value={form.maxPersons} onChange={(e) => setForm({ ...form, maxPersons: e.target.value.replace(/\D/g, "") })} placeholder="—" className={fieldClass} /></Field>
           </div>
-          <Toggle checked={form.isActive} onChange={(v) => setForm({ ...form, isActive: v })} label="Faol (ilovada ko‘rinadi)" showLabel />
+          <p className="text-xs text-ink-400">Narx bu yerda emas — yuqoridagi «Obuna narxlari»da belgilanadi.</p>
+          <Toggle checked={form.isActive} onChange={(v) => setForm({ ...form, isActive: v })} label="Faol" showLabel />
         </>}
       </Drawer>
     </div>
