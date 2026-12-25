@@ -19,7 +19,12 @@ export function middleware(request: NextRequest) {
     return NextResponse.rewrite(new URL("/ai", request.url));
   }
 
-  const blockedPaths = ["/admin", "/doctor", "/nurse", "/ai"];
+  // plus.bees.uz — Bee's Plus paneli
+  if (hostname.startsWith("plus.") && pathname === "/") {
+    return NextResponse.rewrite(new URL("/plus", request.url));
+  }
+
+  const blockedPaths = ["/admin", "/doctor", "/nurse", "/ai", "/plus"];
   const isBlocked = blockedPaths.some(
     (p) => pathname === p || pathname.startsWith(p + "/")
   );
@@ -30,12 +35,14 @@ export function middleware(request: NextRequest) {
     const isDoctorDomain = hostname === "my.bees.uz" || hostname.startsWith("mis.");
     const isNurseDomain = hostname.startsWith("ham.");
     const isAiDomain = hostname.startsWith("ai.");
+    const isPlusDomain = hostname.startsWith("plus.");
 
     const allowed =
       (pathname.startsWith("/admin") && isAdminDomain) ||
       (pathname.startsWith("/doctor") && isDoctorDomain) ||
       (pathname.startsWith("/nurse") && isNurseDomain) ||
-      (pathname.startsWith("/ai") && isAiDomain);
+      (pathname.startsWith("/ai") && isAiDomain) ||
+      (pathname.startsWith("/plus") && (isPlusDomain || isAdminDomain));
 
     if (!allowed) {
       return NextResponse.redirect(new URL("/", request.url));
@@ -46,5 +53,5 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/admin/:path*", "/doctor/:path*", "/nurse/:path*", "/ai/:path*"],
+  matcher: ["/", "/admin/:path*", "/doctor/:path*", "/nurse/:path*", "/ai/:path*", "/plus/:path*"],
 };

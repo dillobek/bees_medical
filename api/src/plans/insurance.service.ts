@@ -193,13 +193,19 @@ export class InsuranceService {
   }
 
   async clickLink(userId: string, ref: { purchaseId?: string; paymentId?: string }, returnUrl?: string) {
+    const charge = await this.clickCharge(userId, ref);
+    return { data: { paymentId: charge.paymentId, paymentUrl: await this.click.link(charge.merchantTransId, charge.amount, returnUrl) } };
+  }
+
+  /** Bee's Plus to'lovi uchun summa va merchant_trans_id (havola va karta orqali to'lov uchun umumiy). */
+  async clickCharge(userId: string, ref: { purchaseId?: string; paymentId?: string }) {
     if (!ref.purchaseId && !ref.paymentId) throw new BadRequestException('purchaseId yoki paymentId kerak');
     const pay = await this.payable(userId, ref);
     const merchantTransId = `ins:${pay.id}`;
     if (pay.merchantTransId !== merchantTransId) {
       await this.prisma.clinic_insurance_payments.update({ where: { id: pay.id }, data: { merchantTransId } });
     }
-    return { data: { paymentId: pay.id, paymentUrl: await this.click.link(merchantTransId, pay.amount, returnUrl) } };
+    return { paymentId: pay.id, merchantTransId, amount: pay.amount };
   }
 
   /** Bemor o'z arizasini faqat to'lovdan oldin bekor qila oladi. */

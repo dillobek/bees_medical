@@ -1,5 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { verifyTelegramInitData } from '../common/security/telegram-init-data';
+import { signClinicMedicalUrl } from '../common/security/signed-url';
+
+type HomeNurseInput = { service?: string; address?: string; preferredAt?: string; note?: string };
 
 const DEFAULT_FEATURES = { doctors: true, services: true, appointments: true, medicalHistory: true, labResults: true, homeNurse: true };
 import { PrismaService } from '../common/prisma.service';
@@ -112,23 +115,92 @@ export class ClinicsService {
       const rx = await this.prisma.prescriptions.findMany({ where: { userId: ctx.userId, clinicId }, select: { id: true, appointmentId: true, diagnosis: true, code: true, createdAt: true } });
       history = history.map((a) => ({ ...a, prescriptions: rx.filter((r) => r.appointmentId === a.id) }));
     }
+    medicalDocuments = medicalDocuments.map((d: any) => ({ ...d, fileUrl: signClinicMedicalUrl(d.fileUrl) }));
     return { clinic: ctx.clinic, features: ctx.features, registered: Boolean(ctx.userId), doctors, services, appointments, history, medicalDocuments };
   }
 
-  async requestHomeNurse(clinicId: string, initData: string, dto: { service?: string; address?: string; preferredAt?: string; note?: string }) {
+  async requestHomeNurse(clinicId: string, initData: string, dto: HomeNurseInput) {
     const ctx = await this.webappContext(clinicId, initData);
     if (ctx.features.homeNurse === false) throw new BadRequestException('Bu klinikada uyga hamshira xizmati yoqilmagan');
     if (!ctx.userId) throw new BadRequestException('Avval Bee’s Medical’da ro‘yxatdan o‘ting');
+    return this.createHomeVisit(clinicId, ctx.userId, dto);
+  }
+
+  // ─── Mobil ilova: xizmatlar katalogi va uyga hamshira ─────────
+
+  private featuresOf(botWebappSettings: unknown) {
+    const settings = (botWebappSettings && typeof botWebappSettings === 'object' ? botWebappSettings : {}) as any;
+    return { ...DEFAULT_FEATURES, ...(settings.features && typeof settings.features === 'object' ? settings.features : {}) };
+  }
+
+  /** Barcha faol klinikalarning tibbiy xizmatlari va uyga hamshira chaqirish mumkin bo'lgan klinikalar. */
+  /** Faol klinikalar — faqat ochiq maydonlar (token va ichki sozlamalar chiqmaydi). */
+  async publicList() {
+    const clinics = await this.prisma.clinic.findMany({
+      where: { isActive: true },
+      select: {
+        id: true, nameUz: true, nameRu: true, address: true, phone: true, logoUrl: true,
+        instagramUrl: true, telegramUrl: true, websiteUrl: true, insuranceEnabled: true,
+        region: { select: { id: true, nameUz: true, nameRu: true } },
+        doctors: { where: { isActive: true }, select: { specialty: { select: { id: true, nameUz: true, nameRu: true } } } },
+      },
+      orderBy: { nameUz: 'asc' },
+    });
+    return clinics.map(({ doctors, ...c }) => {
+      const specialties = new Map(doctors.map((d) => [d.specialty.id, d.specialty]));
+      return { ...c, doctorCount: doctors.length, specialties: [...specialties.values()] };
+    });
+  }
+
+  async webappCatalog() {
+    const clinics = await this.prisma.clinic.findMany({
+      where: { isActive: true },
+      select: { id: true, nameUz: true, nameRu: true, address: true, phone: true, botWebappSettings: true },
+      orderBy: { nameUz: 'asc' },
+    });
+    const withFeatures = clinics.map(({ botWebappSettings, ...clinic }) => ({ clinic, features: this.featuresOf(botWebappSettings) }));
+    const serviceClinics = withFeatures.filter((c) => c.features.services !== false).map((c) => c.clinic);
+    const services = await this.prisma.clinic_webapp_services.findMany({
+      where: { isActive: true, clinicId: { in: serviceClinics.map((c) => c.id) } },
+      select: { id: true, clinicId: true, name: true, description: true, price: true },
+      orderBy: { name: 'asc' },
+    });
+    const byId = new Map(serviceClinics.map((c) => [c.id, c]));
+    return {
+      services: services.map((s) => ({ ...s, clinic: byId.get(s.clinicId) ?? null })),
+      nurseClinics: withFeatures.filter((c) => c.features.homeNurse !== false).map((c) => c.clinic),
+    };
+  }
+
+  /** Mobil ilovadan (tizimga kirgan bemor) uyga hamshira chaqirish. */
+  async requestHomeNurseForUser(clinicId: string, userId: string, dto: HomeNurseInput) {
+    const clinic = await this.prisma.clinic.findFirst({ where: { id: clinicId, isActive: true }, select: { botWebappSettings: true } });
+    if (!clinic) throw new NotFoundException('Klinika topilmadi');
+    if (this.featuresOf(clinic.botWebappSettings).homeNurse === false) throw new BadRequestException('Bu klinikada uyga hamshira xizmati yoqilmagan');
+    return this.createHomeVisit(clinicId, userId, dto);
+  }
+
+  /** Bemorning uyga hamshira so'rovlari (mobil ilova). */
+  homeVisitsOf(userId: string) {
+    return this.prisma.clinic_home_visit_requests.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+      include: { clinics: { select: { id: true, nameUz: true, nameRu: true } } },
+    });
+  }
+
+  private async createHomeVisit(clinicId: string, userId: string, dto: HomeNurseInput) {
     const service = String(dto.service || '').trim().slice(0, 300);
     const address = String(dto.address || '').trim().slice(0, 500);
     if (service.length < 2 || address.length < 5) throw new BadRequestException('Xizmat va manzilni to‘liq kiriting');
     const preferredAt = dto.preferredAt ? new Date(dto.preferredAt) : null;
-    const open = await this.prisma.clinic_home_visit_requests.count({ where: { clinicId, userId: ctx.userId, status: 'NEW' } });
+    const open = await this.prisma.clinic_home_visit_requests.count({ where: { clinicId, userId, status: 'NEW' } });
     if (open >= 3) throw new BadRequestException('Sizda ko‘rib chiqilmagan so‘rovlar bor. Klinika javobini kuting');
     return this.prisma.clinic_home_visit_requests.create({
       data: {
         clinicId,
-        userId: ctx.userId,
+        userId,
         service,
         address,
         preferredAt: preferredAt && !Number.isNaN(preferredAt.getTime()) ? preferredAt : null,

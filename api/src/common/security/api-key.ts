@@ -1,6 +1,8 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, Logger, SetMetadata, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { createHash, timingSafeEqual } from 'crypto';
+import { clientIp } from './client-ip';
+import { identifyPartner, ipAllowed, loadPartners, partnerPathAllowed, type Partner } from './partners';
 
 /**
  * Har bir ilova (klient) API'ga o'z kaliti bilan murojaat qiladi:
@@ -9,9 +11,9 @@ import { createHash, timingSafeEqual } from 'crypto';
  * Kalitlar faqat serverda saqlanadi (Next.js ilovalarning server qismi va bot),
  * brauzerga hech qachon chiqmaydi. Kaliti yo'q yoki noto'g'ri so'rov rad etiladi.
  */
-export type ApiClient = 'frontend' | 'webapp' | 'admin' | 'bot' | 'mobile';
+export type ApiClient = 'frontend' | 'webapp' | 'admin' | 'bot' | 'mobile' | 'payments';
 
-export const API_CLIENTS: ApiClient[] = ['frontend', 'webapp', 'admin', 'bot', 'mobile'];
+export const API_CLIENTS: ApiClient[] = ['frontend', 'webapp', 'admin', 'bot', 'mobile', 'payments'];
 
 /**
  * Production'da albatta o'rnatilishi kerak bo'lgan kalitlar. Mobil ilova kaliti ixtiyoriy
@@ -33,6 +35,7 @@ export const API_KEY_ENV: Record<ApiClient, string> = {
   admin: 'API_KEY_ADMIN',
   bot: 'API_KEY_BOT',
   mobile: 'API_KEY_MOBILE',
+  payments: 'API_KEY_PAYMENTS',
 };
 
 export const MIN_API_KEY_LENGTH = 32;
@@ -59,15 +62,24 @@ export const API_CLIENT_SCOPES: Record<ApiClient, { allow?: string[]; deny?: str
   bot: { allow: ['internal/bot/'] },
   // Mobil ilova (iOS/Android): bemor va shifokor endpointlari + telefon/SMS kirish.
   mobile: { deny: ['internal/', 'admin/', 'nurse-panel/', 'ai-agent/admin'] },
+  // pay.bees.uz — to'lov tizimi uchun alohida servis: faqat Click imzoli callbacklari.
+  payments: { allow: ['click/prepare/', 'click/complete/'] },
 };
 
+/** Tashqi hamkor (PARTNER_<NOM>_* — partners.ts). Faqat partners.bees.uz darvozasi orqali. */
+export type RequestClient = ApiClient | 'partner';
+
+/** nginx partners.bees.uz darvozasi shu sarlavhani qo'yadi (mijoz yuborganini nginx almashtiradi). */
+export const PARTNER_GATEWAY_HEADER = 'x-bees-gateway';
+
 /** Qaysi klient qaysi rolli tokenlarni ishlata oladi. */
-export function isRoleAllowedForClient(client: ApiClient | undefined, role: string): boolean {
+export function isRoleAllowedForClient(client: RequestClient | undefined, role: string): boolean {
   if (!client) return true;
+  if (client === 'partner') return false; // hamkor JWT ishlatmaydi — faqat ochiq endpointlar
   // Mini App: bemorlar va Telegram orqali kirgan shifokorlar (Profil -> Shifokor paneli).
   if (client === 'webapp' || client === 'mobile') return role === 'USER' || role === 'DOCTOR';
   if (client === 'admin') return role !== 'USER';
-  if (client === 'bot') return false; // bot JWT ishlatmaydi
+  if (client === 'bot' || client === 'payments') return false; // JWT ishlatmaydi
   return true; // frontend — faqat ochiq endpointlar
 }
 
@@ -140,12 +152,18 @@ export function apiKeyConfigProblems(env: NodeJS.ProcessEnv = process.env): stri
 export class ApiKeyGuard implements CanActivate {
   private readonly logger = new Logger(ApiKeyGuard.name);
   private readonly keys = loadApiKeys();
+  private readonly partners: Partner[];
   private readonly enforce = process.env.NODE_ENV === 'production' || this.keys.size > 0;
 
   constructor(private readonly reflector: Reflector) {
     if (!this.enforce) {
       this.logger.warn('API kalitlari sozlanmagan — development rejimida kalit tekshiruvi o‘chiq');
     }
+    const builtIn = API_CLIENTS.map((c) => (process.env[API_KEY_ENV[c]] || '').trim());
+    const { partners, problems } = loadPartners(process.env, builtIn);
+    this.partners = partners;
+    problems.forEach((p) => this.logger.error(p));
+    if (partners.length) this.logger.log(`Hamkorlar (whitelist): ${partners.map((p) => p.name).join(', ')}`);
   }
 
   canActivate(context: ExecutionContext): boolean {
@@ -156,14 +174,37 @@ export class ApiKeyGuard implements CanActivate {
 
     const req = context.switchToHttp().getRequest();
     const provided = String(req.headers?.[API_KEY_HEADER] || '').trim();
+    const viaPartnerGateway = String(req.headers?.[PARTNER_GATEWAY_HEADER] || '') === 'partners';
     const client = identifyClient(this.keys, provided);
-    if (!client) throw new UnauthorizedException('API kaliti yo‘q yoki noto‘g‘ri');
+    if (!client) return this.checkPartner(req, provided, viaPartnerGateway);
+    // partners.bees.uz faqat hamkorlar uchun: ichki ilova kaliti u yerdan ishlamaydi.
+    if (viaPartnerGateway) throw new ForbiddenException('Bu darvoza faqat ro‘yxatdagi hamkorlar uchun');
 
     if (!isPathAllowedForClient(client, routePath(req.originalUrl || req.url))) {
       throw new ForbiddenException('Bu ilova uchun ushbu endpoint yopiq');
     }
 
     req.apiClient = client;
+    return true;
+  }
+
+  /** Hamkor: kalit + darvoza + IP + yo'l + metod — hammasi whitelist bo'yicha. */
+  private checkPartner(req: any, provided: string, viaPartnerGateway: boolean): boolean {
+    const partner = identifyPartner(this.partners, provided);
+    if (!partner) throw new UnauthorizedException('API kaliti yo‘q yoki noto‘g‘ri');
+    const ip = clientIp(req);
+    const path = routePath(req.originalUrl || req.url);
+    const method = String(req.method || '').toUpperCase();
+    const deny = (why: string) => {
+      this.logger.warn(`Hamkor "${partner.name}" rad etildi: ${why} (ip=${ip}, ${method} /${path})`);
+      throw new ForbiddenException('Bu so‘rov hamkor ruxsatlari ro‘yxatida yo‘q');
+    };
+    if (!viaPartnerGateway) deny('partners.bees.uz orqali kelmagan');
+    if (!ipAllowed(partner.ips, ip)) deny('IP ro‘yxatda yo‘q');
+    if (!partnerPathAllowed(partner, path)) deny('yo‘l ro‘yxatda yo‘q');
+    if (!partner.methods.has(method)) deny('metod ruxsat etilmagan');
+    req.apiClient = 'partner';
+    req.partner = { name: partner.name, rpm: partner.rpm };
     return true;
   }
 }

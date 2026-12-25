@@ -6,7 +6,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CalendarDays, ChevronDown, CreditCard, FileText, X } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { cancelUserAppointment, createAppointmentClickPayment, getUserAppointments } from '../../../lib/api';
+import { cancelUserAppointment, getUserAppointments } from '../../../lib/api';
+import { payWithClickCard } from '../../../components/ClickCardPay';
 import DoctorAvatar from '../../../components/DoctorAvatar';
 import DoctorContacts from '../../../components/DoctorContacts';
 
@@ -77,16 +78,20 @@ export default function AppointmentsList({ user, lang, refreshTrigger = 0 }: { u
     } finally { setBusyId(''); }
   };
 
+  // Ilova ichida karta bilan to'lov (Click saytiga o'tmasdan).
   const payClick = async (a: any) => {
     setBusyId(a.id);
     try {
-      const { data } = await createAppointmentClickPayment({ appointmentId: a.id, userId: user.id, returnUrl: 'https://web.bees.uz/user' });
-      const url = data?.data?.paymentUrl;
-      if (!url) throw new Error();
-      const tg = (window as any).Telegram?.WebApp;
-      if (tg?.openLink) tg.openLink(url); else window.location.href = url;
-    } catch (error: any) {
-      toast.error(error?.response?.data?.message || tr(lang, "To'lovni boshlab bo'lmadi", 'Не удалось начать оплату'), { id: 'ap' });
+      const doctor = a.doctor || {};
+      const paid = await payWithClickCard({
+        target: 'appointment', id: a.id,
+        amount: Number(a.finalPrice || a.basePrice || doctor.price || 0),
+        title: [doctor.firstName, doctor.lastName].filter(Boolean).join(' ') || tr(lang, "Qabul uchun to'lov", 'Оплата приёма'),
+      });
+      if (paid) {
+        toast.success(tr(lang, "To'landi", 'Оплачено'), { id: 'ap' });
+        await load();
+      }
     } finally { setBusyId(''); }
   };
 

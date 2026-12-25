@@ -1,7 +1,9 @@
 name: bees
 
+# Barcha sozlamalar YAGONA faylda: /opt/bees/.env (namuna: .env.example — har bir qator izohlangan).
 # Har bir ilova o'z API kaliti bilan API'ga ulanadi. Kalitlar /opt/bees/.env ichida:
 #   API_KEY_FRONTEND, API_KEY_WEBAPP, API_KEY_ADMIN, API_KEY_BOT  (openssl rand -hex 32)
+#   API_KEY_PAYMENTS — pay.bees.uz to'lov servisi (ixtiyoriy: bo'sh bo'lsa servis callback qabul qilmaydi)
 
 services:
   db:
@@ -34,6 +36,10 @@ services:
   api:
     build: ./api
     restart: unless-stopped
+    # Tashqi hamkorlar whitelist'i (PARTNER_<NOM>_KEY/_IPS/_PATHS/...) — nomlari oldindan noma'lum,
+    # shuning uchun yagona .env to'liq beriladi. Pastdagi environment qiymatlari ustun turadi.
+    env_file:
+      - ${BEES_ENV_FILE:-/opt/bees/.env}
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://bees:${DB_PASSWORD}@db:5432/mydent?schema=public
@@ -65,6 +71,14 @@ services:
       ESKIZ_FROM: ${ESKIZ_FROM:-4546}
       SMS_OTP_TEMPLATE_LOGIN: ${SMS_OTP_TEMPLATE_LOGIN:-}
       SMS_OTP_TEMPLATE_REGISTER: ${SMS_OTP_TEMPLATE_REGISTER:-}
+      # To'lov tizimi alohida servisda (pay.bees.uz): kaliti va Click kabinetiga yoziladigan manzil.
+      API_KEY_PAYMENTS: ${API_KEY_PAYMENTS:-}
+      # Click to'lov kalitlari. To'ldirilsa — shular ishlatiladi (Founder paneldagi forma faqat o'qish uchun).
+      CLICK_SERVICE_ID: ${CLICK_SERVICE_ID:-}
+      CLICK_MERCHANT_ID: ${CLICK_MERCHANT_ID:-}
+      CLICK_SECRET_KEY: ${CLICK_SECRET_KEY:-}
+      CLICK_MERCHANT_USER_ID: ${CLICK_MERCHANT_USER_ID:-}
+      PAYMENTS_PUBLIC_URL: ${PAYMENTS_PUBLIC_URL:-https://web.bees.uz/api}
     volumes:
       - api-uploads:/app/uploads
     ports:
@@ -129,6 +143,18 @@ services:
       API_KEY: ${API_KEY_ADMIN:?API_KEY_ADMIN /opt/bees/.env ichida o'rnatilmagan}
     ports:
       - "127.0.0.1:4603:3000"
+    depends_on:
+      - api
+
+  # ── Payments: pay.bees.uz (Click callbacklari — alohida to'lov servisi) ──
+  payments:
+    build: ./payments
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:4000
+      API_KEY: ${API_KEY_PAYMENTS:-}
+    ports:
+      - "127.0.0.1:4604:3000"
     depends_on:
       - api
 

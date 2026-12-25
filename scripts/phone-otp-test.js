@@ -18,17 +18,21 @@
 const crypto = require('crypto');
 const readline = require('readline');
 
-// Lokal ishga tushirilganda API_URL / API_KEY_MOBILE ni api/.env dan olish (git'ga tushmaydi).
+// Lokal ishga tushirilganda API_URL / API_KEY_MOBILE ni yagona .env (bees_medical/.env) dan olish (git'ga tushmaydi).
 // Muhitda berilgan qiymat ustun turadi. Konteyner ichida (node - < skript) bu fayl yo'q — o'tkazib yuboriladi.
 (function loadLocalEnv() {
   if (!__filename || __filename === '[stdin]') return;
-  const file = require('path').join(__dirname, '..', 'api', '.env');
+  const path = require('path');
   let text;
-  try {
-    text = require('fs').readFileSync(file, 'utf8');
-  } catch {
-    return;
+  for (const file of [path.join(__dirname, '..', '.env'), path.join(__dirname, '..', 'api', '.env')]) {
+    try {
+      text = require('fs').readFileSync(file, 'utf8');
+      break;
+    } catch {
+      /* keyingisi */
+    }
   }
+  if (!text) return;
   for (const line of text.split(/\r?\n/)) {
     const m = line.match(/^\s*(API_URL|API_KEY_MOBILE)\s*=\s*(.*?)\s*$/);
     if (!m || process.env[m[1]]) continue;

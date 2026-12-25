@@ -48,22 +48,34 @@ export class ClickService {
 
   async createTopup(userId: string, amount: number, returnUrl?: string) {
     const cfg = await this.config();
+    const charge = await this.topupCharge(userId, amount);
+    return { data: { paymentId: charge.merchantTransId.slice('coin:'.length), paymentUrl: this.payUrl(cfg, charge.merchantTransId, amount, returnUrl) } };
+  }
+
+  /** BeCoin hamyonini to'ldirish: kutilayotgan xarid yaratiladi va uning merchant_trans_id qaytadi. */
+  async topupCharge(userId: string, amount: number) {
     if (!Number.isInteger(amount) || amount < 1000 || amount > MAX_TOPUP) throw new BadRequestException('Summa 1 000 dan 10 000 000 so‘mgacha bo‘lishi kerak');
     const id = randomUUID();
     const merchantTransId = `coin:${id}`;
-    const purchase = await this.prisma.becoin_purchases.create({ data: { id, userId, amount, coinAmount: amount, status: 'PENDING', merchantTransId } });
-    return { data: { paymentId: purchase.id, paymentUrl: this.payUrl(cfg, merchantTransId, amount, returnUrl) } };
+    await this.prisma.becoin_purchases.create({ data: { id, userId, amount, coinAmount: amount, status: 'PENDING', merchantTransId } });
+    return { merchantTransId, amount };
   }
 
   async createForAppointment(userId: string, appointmentId: string, returnUrl?: string) {
     const cfg = await this.config();
+    const charge = await this.appointmentCharge(userId, appointmentId);
+    return { data: { paymentId: appointmentId, paymentUrl: this.payUrl(cfg, charge.merchantTransId, charge.amount, returnUrl) } };
+  }
+
+  /** Navbat uchun to'lov: summa va merchant_trans_id (havola va karta orqali to'lov uchun umumiy). */
+  async appointmentCharge(userId: string, appointmentId: string) {
     const a = await this.prisma.appointment.findFirst({ where: { id: appointmentId, userId } });
     if (!a) throw new NotFoundException('Navbat topilmadi');
     if (!['PENDING', 'ACCEPTED', 'PAYMENT_PENDING'].includes(a.status)) throw new BadRequestException('Bu navbatni to‘lab bo‘lmaydi');
     if (a.paymentStatus === 'PAID') throw new BadRequestException('Navbat allaqachon to‘langan');
     const amount = a.finalPrice ?? a.basePrice ?? 0;
     if (amount <= 0) throw new BadRequestException('Navbat narxi belgilanmagan');
-    return { data: { paymentId: a.id, paymentUrl: this.payUrl(cfg, `appt:${a.id}`, amount, returnUrl) } };
+    return { merchantTransId: `appt:${a.id}`, amount };
   }
 
   private sign(parts: unknown[]) {

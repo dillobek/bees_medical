@@ -24,6 +24,18 @@ export class ClinicsController {
     return this.clinicsService.findPublicRegions();
   }
 
+  @Get('public/list')
+  @ApiOperation({ summary: 'Mobil ilova: faol klinikalar ro‘yxati (manzil, telefon, mutaxassisliklar, shifokorlar soni)' })
+  publicList() {
+    return this.clinicsService.publicList();
+  }
+
+  @Get('webapp/catalog')
+  @ApiOperation({ summary: 'Mobil ilova: klinikalar tibbiy xizmatlari va uyga hamshira chaqirish mumkin bo‘lgan klinikalar' })
+  webappCatalog() {
+    return this.clinicsService.webappCatalog();
+  }
+
   @Get('by-region/:regionId')
   @ApiOperation({ summary: 'List clinics by region (for user/bot)' })
   findByRegion(@Param('regionId') regionId: string) {

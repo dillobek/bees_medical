@@ -1,4 +1,9 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { signedPath, verifyResource } from '../common/security/signed-url';
+
+/** Chat faylining imzolangan, muddatli havolasi — faqat chat ishtirokchisiga ro'yxat bilan beriladi. */
+const chatMediaUrl = (messageId: string) => signedPath(`/api/consultations/media/${messageId}`, `chat-msg/${messageId}`);
+const shapeMessage = (m: any) => ({ ...m, hasMedia: Boolean(m.mediaPath), mediaUrl: m.mediaPath ? chatMediaUrl(m.id) : undefined, mediaPath: undefined });
 import { PrismaService } from '../common/prisma.service';
 import { WalletService } from '../billing/wallet.service';
 import { MediaService, UploadedFileLike } from '../media/media.service';
@@ -95,7 +100,7 @@ export class ConsultationsService {
 
   private shapeThread(c: any, viewer: 'USER' | 'DOCTOR') {
     const { consultation_messages, doctors, users, ...rest } = c;
-    const messages = (consultation_messages || []).map((m: any) => ({ ...m, hasMedia: Boolean(m.mediaPath), mediaPath: undefined }));
+    const messages = (consultation_messages || []).map(shapeMessage);
     const unread = messages.filter((m: any) => m.sender !== viewer && !m.readAt).length;
     return { ...rest, doctor: doctors, user: users, messages, unread };
   }
@@ -155,7 +160,7 @@ export class ConsultationsService {
       }),
       this.prisma.consultations.update({ where: { id: consultationId }, data: { status: 'OPEN' } }),
     ]);
-    return { ...msg, hasMedia: Boolean(msg.mediaPath), mediaPath: undefined };
+    return shapeMessage(msg);
   }
 
   async userReply(userId: string, consultationId: string, message: string) {
@@ -193,12 +198,14 @@ export class ConsultationsService {
     return this.addMessage(c.id, 'DOCTOR', saved.mediaType === 'AUDIO' ? 'Ovozli xabar' : 'Rasm', saved);
   }
 
-  /** Chat faylini faqat shu chat ishtirokchisi ochadi. */
-  async mediaFile(messageId: string, actor: string, actorId: string) {
-    const msg = await this.prisma.consultation_messages.findUnique({ where: { id: messageId }, include: { consultations: true } });
+  /**
+   * Chat faylini faqat shu chat ishtirokchisi ochadi: havola imzosini API o'zi, ishtirokchiga
+   * chat ro'yxatini qaytarayotganda beradi (mediaUrl). Imzo xato yoki muddati o'tgan — 404.
+   */
+  async mediaFile(messageId: string, exp: unknown, sig: unknown) {
+    if (!verifyResource(`chat-msg/${messageId}`, exp, sig)) throw new NotFoundException('Fayl topilmadi');
+    const msg = await this.prisma.consultation_messages.findUnique({ where: { id: messageId } });
     if (!msg?.mediaPath) throw new NotFoundException('Fayl topilmadi');
-    const ok = (actor === 'USER' && msg.consultations.userId === actorId) || (actor === 'DOCTOR' && msg.consultations.doctorId === actorId);
-    if (!ok) throw new ForbiddenException('Ruxsat yo‘q');
     const abs = this.media.resolve(msg.mediaPath);
     return { abs, mime: msg.mimeType || this.media.mimeOf(abs) };
   }

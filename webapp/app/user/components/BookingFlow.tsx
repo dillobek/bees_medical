@@ -14,11 +14,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { ArrowRight, Award, Building2, Check, ChevronLeft, ChevronRight, Clock, Coins, CreditCard, MapPin, Wallet } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
-  createAppointment, createAppointmentClickPayment, getBookingPolicy, getClinicSpecialties, getClinicsByRegion,
+  createAppointment, getBookingPolicy, getClinicSpecialties, getClinicsByRegion,
   getDoctorSlots, getDoctorsByClinicAndSpecialty, getMyBeCoinWallet, getPublicRegions, getUserChildrenMedical,
 } from '../../../lib/api';
 import DoctorAvatar from '../../../components/DoctorAvatar';
 import DoctorContacts from '../../../components/DoctorContacts';
+import { payWithClickCard } from '../../../components/ClickCardPay';
 
 type Lang = 'UZ' | 'RU';
 type Step = 'region' | 'clinic' | 'specialty' | 'doctor' | 'slot' | 'confirm' | 'done';
@@ -83,7 +84,7 @@ export default function BookingFlow({ user, lang, onBack, onDone, initialSelecti
   const [childId, setChildId] = useState('');
   const [patientFirstName, setPatientFirstName] = useState('');
   const [patientLastName, setPatientLastName] = useState('');
-  const [policy, setPolicy] = useState<{ canPayAtClinic: boolean; remainingPayAtClinic: number; noShowLimit: number; clickEnabled?: boolean }>({ canPayAtClinic: true, remainingPayAtClinic: 2, noShowLimit: 2 });
+  const [policy, setPolicy] = useState<{ canPayAtClinic: boolean; remainingPayAtClinic: number; noShowLimit: number; clickEnabled?: boolean; clickCardEnabled?: boolean }>({ canPayAtClinic: true, remainingPayAtClinic: 2, noShowLimit: 2 });
   const [balance, setBalance] = useState<number | null>(null);
   const [pay, setPay] = useState<Pay>('PAY_AT_CLINIC');
   const [submitting, setSubmitting] = useState(false);
@@ -99,7 +100,7 @@ export default function BookingFlow({ user, lang, onBack, onDone, initialSelecti
   useEffect(() => {
     getBookingPolicy(user.id).then(({ data }) => {
       setPolicy(data);
-      if (!data.canPayAtClinic) setPay('CLICK');
+      if (!data.canPayAtClinic && data.clickCardEnabled) setPay('CLICK');
     }).catch(() => undefined);
     getMyBeCoinWallet(user.id).then(({ data }) => setBalance(Number(data?.balance ?? 0))).catch(() => setBalance(null));
     getUserChildrenMedical(user.id).then(({ data }) => setKids(Array.isArray(data?.items) ? data.items : [])).catch(() => setKids([]));
@@ -183,13 +184,15 @@ export default function BookingFlow({ user, lang, onBack, onDone, initialSelecti
         patientName,
       });
       if (pay === 'CLICK') {
-        const res = await createAppointmentClickPayment({ appointmentId: data.id, userId: user.id, returnUrl: 'https://web.bees.uz/user' });
-        const url = res.data?.data?.paymentUrl;
-        if (!url) throw new Error('Click');
-        setAwaitingClick(true);
+        // Ilova ichida karta bilan to'lov — Click saytiga o'tilmaydi.
+        const paid = await payWithClickCard({
+          target: 'appointment', id: data.id,
+          amount: Number(data.finalPrice || data.basePrice || price),
+          title: [doctor.firstName, doctor.lastName].filter(Boolean).join(' ') || tr(lang, "Qabul uchun to'lov", 'Оплата приёма'),
+        });
+        setAwaitingClick(!paid);
+        if (paid) getTg()?.HapticFeedback?.notificationOccurred?.('success');
         setStep('done');
-        const tg = getTg();
-        if (tg?.openLink) tg.openLink(url); else window.location.href = url;
         return;
       }
       getTg()?.HapticFeedback?.notificationOccurred?.('success');
@@ -233,9 +236,9 @@ export default function BookingFlow({ user, lang, onBack, onDone, initialSelecti
         <div className="flex flex-col items-center gap-4 text-center">
           <span className="grid h-24 w-24 place-items-center rounded-[48px_48px_48px_0] bg-primary-400"><Check className="h-11 w-11 stroke-[2.4] text-[#1e1e1e]" /></span>
           <div>
-            <h2 className="text-[28px] font-bold tracking-[-0.03em]">{awaitingClick ? tr(lang, "To'lovni yakunlang", 'Завершите оплату') : tr(lang, 'Navbat olindi!', 'Вы записаны!')}</h2>
+            <h2 className="text-[28px] font-bold tracking-[-0.03em]">{awaitingClick ? tr(lang, "To'lov qilinmadi", 'Оплата не проведена') : tr(lang, 'Navbat olindi!', 'Вы записаны!')}</h2>
             <p className="mt-1.5 text-[#66665f] dark:text-slate-400">{doctorName} · {dayLabel(date, lang)}, {slot.startTime}</p>
-            {awaitingClick && <p className="mt-1 text-sm text-[#66665f] dark:text-slate-400">{tr(lang, "Click sahifasida to'lang. To'lov 20 daqiqa ichida bo'lmasa, vaqt bo'shatiladi.", 'Оплатите на странице Click. Без оплаты в течение 20 минут время освободится.')}</p>}
+            {awaitingClick && <p className="mt-1 text-sm text-[#66665f] dark:text-slate-400">{tr(lang, "Navbatlarim bo'limidan 20 daqiqa ichida to'lang, aks holda vaqt bo'shatiladi.", 'Оплатите в «Мои записи» в течение 20 минут, иначе время освободится.')}</p>}
           </div>
         </div>
         <DoctorContacts doctor={doctor} clinic={clinic || doctor.clinic} lang={lang} />
@@ -255,7 +258,7 @@ export default function BookingFlow({ user, lang, onBack, onDone, initialSelecti
         : tr(lang, '2 marta kelinmagani uchun yopilgan', 'Закрыто: 2 неявки'),
       disabled: !policy.canPayAtClinic,
     },
-    { key: 'CLICK', icon: CreditCard, title: 'Click', note: policy.clickEnabled === false ? tr(lang, 'Tez orada', 'Скоро') : tr(lang, 'Karta yoki Click ilovasi', 'Карта или приложение Click'), disabled: price <= 0 || policy.clickEnabled === false },
+    { key: 'CLICK', icon: CreditCard, title: 'Click', note: !policy.clickCardEnabled ? tr(lang, 'Tez orada', 'Скоро') : tr(lang, 'Uzcard yoki Humo karta', 'Карта Uzcard или Humo'), disabled: price <= 0 || !policy.clickCardEnabled },
     { key: 'BECOIN', icon: Coins, title: 'BeCoin', note: balance === null ? tr(lang, 'Hamyondan', 'С кошелька') : `${tr(lang, 'Balans', 'Баланс')}: ${money(balance)}`, disabled: price <= 0 || (balance !== null && balance < price) },
   ];
 

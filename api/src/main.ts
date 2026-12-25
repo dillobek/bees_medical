@@ -1,5 +1,8 @@
 import * as dotenv from 'dotenv';
 import * as path from 'path';
+// Yagona sozlamalar fayli: bees_medical/.env (lokal). Serverda qiymatlarni docker-compose beradi
+// (/opt/bees/.env), bu fayllar konteynerda yo'q — o'tkazib yuboriladi. Eski api/.env ham o'qiladi.
+dotenv.config({ path: path.resolve(__dirname, '..', '..', '.env') });
 dotenv.config({ path: path.resolve(__dirname, '..', '.env') });
 import { NestFactory } from '@nestjs/core';
 import { Logger, ValidationPipe } from '@nestjs/common';
@@ -81,8 +84,12 @@ async function bootstrap() {
   app.setGlobalPrefix('api');
   app.enableShutdownHooks();
 
-  // Swagger production'da default o‘chirilgan (API xaritasini oshkor qilmaslik uchun).
-  if (!isProduction || process.env.SWAGGER_ENABLED === 'true') {
+  // Swagger production'da HECH QACHON yoqilmaydi: /api/docs API kaliti tekshiruvidan o'tmaydi
+  // va butun API xaritasini internetga ochib qo'yardi. Hujjatlar uchun lokal ishga tushiring.
+  if (isProduction && process.env.SWAGGER_ENABLED === 'true') {
+    new Logger('Bootstrap').warn('SWAGGER_ENABLED=true production’da e’tiborga olinmaydi');
+  }
+  if (!isProduction) {
     const config = new DocumentBuilder()
       .setTitle("Bee's Medical API")
       .setDescription("Bee's Medical — tibbiy navbat olish tizimi API")

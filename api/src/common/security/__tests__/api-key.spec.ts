@@ -18,6 +18,7 @@ import { AdminService } from '../../../admin/admin.service';
 import { HealthController } from '../../../health/health.controller';
 import { UsersController } from '../../../users/users.controller';
 import { UsersService } from '../../../users/users.service';
+import { ClinicsService } from '../../../clinics/clinics.service';
 import { BotClientGuard, InternalBotController } from '../../../internal-bot/internal-bot.controller';
 import { InternalBotService } from '../../../internal-bot/internal-bot.service';
 
@@ -61,6 +62,12 @@ describe('api-key helpers', () => {
     expect(isPathAllowedForClient('admin', 'admin/users')).toBe(true);
     expect(isPathAllowedForClient('admin', 'internal/bot/regions')).toBe(false);
     expect(isPathAllowedForClient('frontend', 'consultations/lead-forms/abc')).toBe(true);
+    // pay.bees.uz to'lov servisi: faqat Click callbacklari
+    expect(isPathAllowedForClient('payments', 'click/prepare')).toBe(true);
+    expect(isPathAllowedForClient('payments', 'click/complete/')).toBe(true);
+    expect(isPathAllowedForClient('payments', 'click/appointment-payment')).toBe(false);
+    expect(isPathAllowedForClient('payments', 'users/me')).toBe(false);
+    expect(isPathAllowedForClient('payments', 'admin/bees-plus/plans')).toBe(false);
     expect(isPathAllowedForClient('frontend', 'click/prepare')).toBe(true);
     expect(isPathAllowedForClient('frontend', 'click/complete')).toBe(true);
     expect(isPathAllowedForClient('frontend', 'click/appointment-payment')).toBe(false);
@@ -123,6 +130,7 @@ describe('HTTP: API key enforcement', () => {
         { provide: RedisService, useClass: FakeRedis },
         { provide: AdminService, useValue: adminService },
         { provide: UsersService, useValue: usersService },
+        { provide: ClinicsService, useValue: {} },
         { provide: InternalBotService, useValue: botService },
         { provide: APP_GUARD, useClass: ApiKeyGuard },
         { provide: APP_GUARD, useClass: RateLimitGuard },

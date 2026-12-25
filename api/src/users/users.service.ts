@@ -1,15 +1,16 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../common/prisma.service';
 import { RedisService } from '../common/redis.service';
 import { LoginOtpService } from '../common/login-otp.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { PhoneAuthMode, PhoneAuthRegisterDto } from './dto/phone-auth.dto';
-import { CreateChildDto } from './dto/user-extra.dto';
+import { CreateChildDto, UpdateChildDto, UpdateProfileDto } from './dto/user-extra.dto';
 import { BillingService } from '../billing/billing.service';
 import { Gender } from '@prisma/client';
 import { TokenService } from '../common/security/token.service';
 import { verifyTelegramInitData } from '../common/security/telegram-init-data';
+import { signClinicMedicalUrl } from '../common/security/signed-url';
 
 @Injectable()
 export class UsersService {
@@ -169,6 +170,28 @@ export class UsersService {
     return user;
   }
 
+  /** Bemor o'z profilini tahrirlaydi. Ism kiritilsa — u haqiqiy ism sifatida tasdiqlangan hisoblanadi. */
+  async updateProfile(id: string, dto: UpdateProfileDto) {
+    await this.findById(id);
+    const clean = (s?: string) => (s === undefined ? undefined : s.trim().replace(/\s+/g, ' '));
+    const firstName = clean(dto.firstName);
+    const lastName = clean(dto.lastName);
+    const birthDate = dto.birthDate ? new Date(`${dto.birthDate}T00:00:00.000Z`) : undefined;
+    if (birthDate && (Number.isNaN(birthDate.getTime()) || birthDate > new Date() || birthDate.getUTCFullYear() < 1900)) {
+      throw new BadRequestException('Tug‘ilgan sana noto‘g‘ri');
+    }
+    return this.prisma.user.update({
+      where: { id },
+      data: {
+        ...(firstName !== undefined ? { firstName } : {}),
+        ...(lastName !== undefined ? { lastName } : {}),
+        ...(firstName !== undefined || lastName !== undefined ? { realNameConfirmedAt: new Date() } : {}),
+        ...(birthDate ? { birthDate } : {}),
+        ...(dto.gender ? { gender: dto.gender } : {}),
+      },
+    });
+  }
+
   async updateGender(id: string, gender: Gender) {
     await this.findById(id);
     return this.prisma.user.update({
@@ -225,7 +248,7 @@ export class UsersService {
       take: 100,
       include: { clinics: { select: { id: true, nameUz: true, nameRu: true } } },
     });
-    return list.map(({ clinics, ...d }) => ({ ...d, clinic: clinics }));
+    return list.map(({ clinics, ...d }) => ({ ...d, fileUrl: signClinicMedicalUrl(d.fileUrl), clinic: clinics }));
   }
 
   async cancelAppointment(userId: string, appointmentId: string) {
@@ -289,6 +312,23 @@ export class UsersService {
         fatherName: dto.fatherName?.trim() || null,
         pnfl: dto.pnfl || null,
         birthDate: dto.birthDate ? new Date(`${dto.birthDate}T00:00:00.000Z`) : null,
+      },
+    });
+  }
+
+  async updateChild(userId: string, childId: string, dto: UpdateChildDto) {
+    const child = await this.prisma.userChild.findFirst({ where: { id: childId, userId } });
+    if (!child) throw new NotFoundException('Farzand topilmadi');
+    const birthDate = dto.birthDate ? new Date(`${dto.birthDate}T00:00:00.000Z`) : dto.birthDate === '' ? null : undefined;
+    if (birthDate && (Number.isNaN(birthDate.getTime()) || birthDate > new Date())) throw new BadRequestException('Tug‘ilgan sana noto‘g‘ri');
+    return this.prisma.userChild.update({
+      where: { id: childId },
+      data: {
+        ...(dto.firstName !== undefined ? { firstName: dto.firstName.trim() } : {}),
+        ...(dto.lastName !== undefined ? { lastName: dto.lastName.trim() } : {}),
+        ...(dto.fatherName !== undefined ? { fatherName: dto.fatherName.trim() || null } : {}),
+        ...(dto.pnfl !== undefined ? { pnfl: dto.pnfl || null } : {}),
+        ...(birthDate !== undefined ? { birthDate } : {}),
       },
     });
   }

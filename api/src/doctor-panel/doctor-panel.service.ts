@@ -238,7 +238,7 @@ export class DoctorPanelService {
       await this.billing.cancelAppointment(appointmentId);
     }
     if (dto.status === 'NO_SHOW' && appointment.status !== 'NO_SHOW') {
-      await this.prisma.$transaction((tx) => this.billing.recordNoShow(tx, appointment));
+      await this.billing.markNoShow(appointment);
     }
     const updateData: any = { status: dto.status };
     if (dto.finalPrice !== undefined && dto.finalPrice !== null) {

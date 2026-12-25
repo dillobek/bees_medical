@@ -1,9 +1,11 @@
 import { Controller, Get, Post, Put, Patch, Delete, Body, Param, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { UsersService } from './users.service';
+import { ClinicsService } from '../clinics/clinics.service';
+import { HomeNurseRequestDto } from './dto/home-nurse.dto';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateGenderDto } from './dto/update-gender.dto';
-import { CreateChildDto, UpdateLanguageDto } from './dto/user-extra.dto';
+import { CreateChildDto, UpdateChildDto, UpdateLanguageDto, UpdateProfileDto } from './dto/user-extra.dto';
 import {
   Actor,
   CurrentActor,
@@ -21,7 +23,25 @@ import { PhoneAuthRegisterDto, PhoneAuthStartDto } from './dto/phone-auth.dto';
 @Controller('users')
 @Roles('USER', 'FOUNDER')
 export class UsersController {
-  constructor(private readonly usersService: UsersService) {}
+  constructor(
+    private readonly usersService: UsersService,
+    private readonly clinicsService: ClinicsService,
+  ) {}
+
+  @RateLimit({ limit: 5, windowSec: 60 * 60, bucket: 'user-home-nurse' })
+  @Post(':id/home-nurse')
+  @ApiOperation({ summary: 'Mobil ilova: uyga hamshira chaqirish so‘rovi' })
+  homeNurse(@Param('id') id: string, @Body() dto: HomeNurseRequestDto, @CurrentActor() actor: Actor) {
+    assertSelfUser(actor, id);
+    return this.clinicsService.requestHomeNurseForUser(dto.clinicId, id, dto);
+  }
+
+  @Get(':id/home-nurse')
+  @ApiOperation({ summary: 'Mobil ilova: uyga hamshira so‘rovlarim' })
+  homeNurseList(@Param('id') id: string, @CurrentActor() actor: Actor) {
+    assertSelfUser(actor, id);
+    return this.clinicsService.homeVisitsOf(id);
+  }
 
   @Public()
   @RateLimit({ limit: 30, windowSec: 10 * 60, bucket: 'user-auth' })
@@ -91,6 +111,14 @@ export class UsersController {
   findById(@Param('id') id: string, @CurrentActor() actor: Actor) {
     assertSelfUser(actor, id);
     return this.usersService.findById(id);
+  }
+
+  @RateLimit({ limit: 20, windowSec: 3600, bucket: 'profile-write' })
+  @Patch(':id/profile')
+  @ApiOperation({ summary: 'Profilni tahrirlash (ism, familiya, tug‘ilgan sana, jins)' })
+  updateProfile(@Param('id') id: string, @Body() dto: UpdateProfileDto, @CurrentActor() actor: Actor) {
+    assertSelfUser(actor, id);
+    return this.usersService.updateProfile(id, dto);
   }
 
   @Patch(':id/gender')
@@ -169,6 +197,14 @@ export class UsersController {
   addChild(@Param('id') id: string, @Body() dto: CreateChildDto, @CurrentActor() actor: Actor) {
     assertSelfUser(actor, id);
     return this.usersService.addChild(id, dto);
+  }
+
+  @RateLimit({ limit: 30, windowSec: 3600, bucket: 'children-write' })
+  @Patch(':id/children/:childId')
+  @ApiOperation({ summary: 'Farzand ma’lumotini tahrirlash' })
+  updateChild(@Param('id') id: string, @Param('childId') childId: string, @Body() dto: UpdateChildDto, @CurrentActor() actor: Actor) {
+    assertSelfUser(actor, id);
+    return this.usersService.updateChild(id, childId, dto);
   }
 
   @Delete(':id/children/:childId')

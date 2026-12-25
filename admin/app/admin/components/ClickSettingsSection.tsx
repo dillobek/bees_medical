@@ -1,7 +1,8 @@
 "use client";
 
-// Click to'lov sozlamalari (faqat Founder). Kalitlar API bazasida saqlanadi;
-// maxfiy kalit hech qachon to'liq qaytarilmaydi — faqat oxirgi 4 belgisi.
+// Click to'lov sozlamalari (faqat Founder). Asosiy manba — serverdagi yagona .env (CLICK_*):
+// u to'ldirilgan bo'lsa forma faqat o'qish uchun. Aks holda kalitlar API bazasida saqlanadi.
+// Maxfiy kalit hech qachon to'liq qaytarilmaydi — faqat oxirgi 4 belgisi.
 
 import { useEffect, useState } from "react";
 import { CheckCircle2, Copy, CreditCard, KeyRound, Link2, XCircle } from "lucide-react";
@@ -49,6 +50,8 @@ export default function ClickSettingsSection() {
 
   const copy = (text: string) => { void navigator.clipboard?.writeText(text); toast.success("Nusxa olindi"); };
 
+  const locked = view?.source === "env";
+
   if (loading) return <div className="h-64 animate-pulse rounded-2xl border border-line bg-surface" />;
 
   return (
@@ -58,18 +61,24 @@ export default function ClickSettingsSection() {
         <p className="text-sm font-semibold">{view?.configured ? "Click ulangan — Mini App'da Click to'lovi ishlaydi." : "Click hali sozlanmagan — Mini App'da Click tugmasi \"Tez orada\" holatida."}</p>
       </div>
 
+      {locked && (
+        <div className="rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800">
+          Kalitlar serverdagi yagona sozlamalar faylida (<code>/opt/bees/.env</code>, <code>CLICK_*</code>) saqlangan. O‘zgartirish uchun o‘sha faylni tahrirlab, <code>docker compose up -d</code> qiling.
+        </div>
+      )}
+
       <FormSection title="Click kabineti ma'lumotlari" text="merchant.click.uz → Sozlamalar bo'limidan oling." icon={CreditCard}>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <fieldset disabled={locked} className="grid gap-3 disabled:opacity-70 sm:grid-cols-2">
           <Field label="Service ID" required><input value={form.serviceId} onChange={(e) => set("serviceId", e.target.value)} className={fieldClass} inputMode="numeric" placeholder="12345" /></Field>
           <Field label="Merchant ID" required><input value={form.merchantId} onChange={(e) => set("merchantId", e.target.value)} className={fieldClass} inputMode="numeric" placeholder="12345" /></Field>
           <Field label="Merchant user ID" hint="Ixtiyoriy"><input value={form.merchantUserId} onChange={(e) => set("merchantUserId", e.target.value)} className={fieldClass} inputMode="numeric" placeholder="12345" /></Field>
           <Field label="Secret key" required={!view?.secretKeySet} hint={view?.secretKeySet ? `Saqlangan: ${view.secretKeyHint}. O'zgartirmasangiz bo'sh qoldiring.` : "Faqat shu yerda kiritiladi, hech qayerda ko'rsatilmaydi."}>
             <input value={form.secretKey} onChange={(e) => set("secretKey", e.target.value)} className={fieldClass} type="password" autoComplete="new-password" placeholder={view?.secretKeySet ? "••••••••" : "Secret key"} />
           </Field>
-        </div>
-        <div className="mt-4 flex justify-end">
+        </fieldset>
+        {!locked && <div className="mt-4 flex justify-end">
           <Button icon={KeyRound} onClick={() => void save()} disabled={saving}>{saving ? "Saqlanmoqda…" : "Saqlash"}</Button>
-        </div>
+        </div>}
       </FormSection>
 
       <FormSection title="Click kabinetiga kiritiladigan manzillar" text="Click kabinetida Prepare va Complete URL maydonlariga aynan shularni qo'ying." icon={Link2} tone="brand">

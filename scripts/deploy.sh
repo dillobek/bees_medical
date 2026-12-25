@@ -33,7 +33,8 @@ healthy() {
   curl -fsS --max-time 5 http://127.0.0.1:4600/api/health >/dev/null &&
     curl -fsS --max-time 5 -o /dev/null http://127.0.0.1:4602/ &&
     curl -fsS --max-time 5 -o /dev/null http://127.0.0.1:4601/user &&
-    curl -fsS --max-time 5 -o /dev/null -H 'Host: admin.bees.uz' http://127.0.0.1:4603/
+    curl -fsS --max-time 5 -o /dev/null -H 'Host: admin.bees.uz' http://127.0.0.1:4603/ &&
+    curl -fsS --max-time 5 -o /dev/null http://127.0.0.1:4604/health
 }
 
 for _ in {1..36}; do
@@ -45,6 +46,6 @@ for _ in {1..36}; do
   sleep 5
 done
 
-echo "Containers started but health check failed (api/frontend/webapp/admin)" >&2
+echo "Containers started but health check failed (api/frontend/webapp/admin/payments)" >&2
 docker compose --env-file "$ENV_FILE" ps >&2
 exit 1

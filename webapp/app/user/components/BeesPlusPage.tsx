@@ -12,12 +12,13 @@ import { InputHTMLAttributes, useCallback, useEffect, useMemo, useState } from '
 import { ArrowRight, Check, ChevronLeft, Clock, Coins, CreditCard, Plus, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
-  createClickDoctorSubscriptionPayment, getDoctorSubscriptionOfferings, getMyDoctorSubscriptions,
+  getDoctorSubscriptionOfferings, getMyDoctorSubscriptions,
   payDoctorSubscriptionWithBeCoin, subscribeToDoctor,
-  createClickInsurancePayment, getInsurancePlans, getMyInsurancePaymentHistory, getMyInsurancePurchases,
+  getInsurancePlans, getMyInsurancePaymentHistory, getMyInsurancePurchases,
   payInsurancePurchaseWithBeCoin, purchaseInsurancePlan,
 } from '../../../lib/api';
 import { HexIcon } from './ConceptHome';
+import { payWithClickCard } from '../../../components/ClickCardPay';
 
 type Lang = 'UZ' | 'RU';
 type Step = 'intro' | 'plan' | 'holder' | 'members' | 'payment' | 'success' | 'mine' | 'docpay' | 'docdone';
@@ -156,11 +157,11 @@ export default function BeesPlusPage({ user, lang, onBack, onOpenDoctorSubscript
         setStep('docdone');
         void loadDoctorOffers();
       } else {
-        const { data } = await createClickDoctorSubscriptionPayment({ subscriptionId: docPayment.subscriptionId, paymentId: docPayment.paymentId, returnUrl: window.location.href });
-        const url = data?.data?.paymentUrl;
-        if (!url) throw new Error('Click payment url not found');
-        window.location.href = url;
-        return;
+        // Ilova ichida karta bilan to'lov (Click saytiga o'tmasdan).
+        const paid = await payWithClickCard({ target: 'doctor-subscription', id: docPayment.subscriptionId, amount: docPayment.amount, title: tr(lang, 'Shifokor obunasi', 'Подписка на врача') });
+        if (!paid) return;
+        setStep('docdone');
+        void loadDoctorOffers();
       }
     } catch (error: any) {
       toast.error(error?.response?.data?.message || tr(lang, "To'lov amalga oshmadi", 'Оплата не прошла'), { id: 'doc-pay' });
@@ -211,12 +212,9 @@ export default function BeesPlusPage({ user, lang, onBack, onOpenDoctorSubscript
     setChildren((prev) => prev.filter((c) => c.id !== id));
   };
 
-  const redirectToClick = async (data: { purchaseId?: string; paymentId?: string }) => {
-    const res = await createClickInsurancePayment({ ...data, returnUrl: window.location.href });
-    const url = res?.data?.data?.paymentUrl;
-    if (!url) throw new Error('Click payment url not found');
-    window.location.href = url;
-  };
+  // Bee's Plus to'lovi — ilova ichida karta bilan (Click saytiga o'tmasdan).
+  const payInsuranceWithCard = (data: { purchaseId?: string; paymentId?: string }, amount: number) =>
+    payWithClickCard({ target: 'insurance', id: data.paymentId, purchaseId: data.purchaseId, amount, title: "Bee's Plus" });
 
   const submit = async () => {
     if (!plan) return;
@@ -237,7 +235,12 @@ export default function BeesPlusPage({ user, lang, onBack, onOpenDoctorSubscript
       });
       const purchase = data?.data || data;
       if (!plan.clinic?.id) throw new Error(tr(lang, 'Klinika topilmadi', 'Клиника не найдена'));
-      if (method === 'click') { await redirectToClick({ purchaseId: purchase.id }); return; }
+      if (method === 'click' && !(await payInsuranceWithCard({ purchaseId: purchase.id }, total))) {
+        toast(tr(lang, "Ariza saqlandi. To'lovni «Obunalarim»dan qilishingiz mumkin", 'Заявка сохранена. Оплатить можно в «Мои подписки»'));
+        void loadMine();
+        setStep('mine');
+        return;
+      }
       if (method === 'becoin') await payInsurancePurchaseWithBeCoin(purchase.id, user.id);
       setPaidWith(method);
       setStep('success');
@@ -250,10 +253,15 @@ export default function BeesPlusPage({ user, lang, onBack, onOpenDoctorSubscript
     }
   };
 
-  const payNext = async (data: { purchaseId?: string; paymentId?: string }) => {
+  const payNext = async (data: { purchaseId?: string; paymentId?: string }, amount: number) => {
     setLoading(true);
-    try { await redirectToClick(data); }
-    catch (error: any) { toast.error(error?.response?.data?.message || tr(lang, "To'lovni boshlab bo'lmadi", 'Не удалось начать оплату')); setLoading(false); }
+    try {
+      if (await payInsuranceWithCard(data, amount)) {
+        toast.success(tr(lang, "To'landi", 'Оплачено'));
+        void loadMine();
+        void loadHistory(1);
+      }
+    } finally { setLoading(false); }
   };
 
   const back = () => {
@@ -553,7 +561,7 @@ export default function BeesPlusPage({ user, lang, onBack, onOpenDoctorSubscript
                   rightLabel={tr(lang, 'Oyiga', 'В месяц')}
                   right={money(app.totalPrice)}
                 />
-                <button type="button" disabled={loading} onClick={() => payNext({ purchaseId: app.id })} className="mt-3 h-12 w-full rounded-[16px_16px_16px_4px] bg-white/[.08] text-sm font-semibold text-primary-400 disabled:opacity-50">{tr(lang, "Keyingi oyni Click orqali to'lash", 'Оплатить следующий месяц через Click')}</button>
+                <button type="button" disabled={loading} onClick={() => payNext({ purchaseId: app.id }, Number(app.totalPrice || 0))} className="mt-3 h-12 w-full rounded-[16px_16px_16px_4px] bg-white/[.08] text-sm font-semibold text-primary-400 disabled:opacity-50">{tr(lang, "Keyingi oyni Click orqali to'lash", 'Оплатить следующий месяц через Click')}</button>
               </div>
             )) : (
               <div className="mt-6 rounded-[22px] border border-dashed border-[#3a3a36] px-6 py-10 text-center text-sm text-[#a3a39b]">{tr(lang, "Faol obuna yo'q", 'Нет активной подписки')}</div>
@@ -577,7 +585,7 @@ export default function BeesPlusPage({ user, lang, onBack, onOpenDoctorSubscript
                     </span>
                     <span className="text-right"><b className="block font-semibold">{money(p.amount)}</b><span className={`text-xs font-semibold ${p.status === 'PAID' ? 'text-[#3ddc84]' : 'text-primary-400'}`}>{p.status === 'PAID' ? tr(lang, "To'langan", 'Оплачен') : tr(lang, 'Kutilmoqda', 'Ожидает')}</span></span>
                   </div>
-                  {p.status !== 'PAID' && <button type="button" disabled={loading} onClick={() => payNext({ paymentId: p.id })} className="bm-gold-flat mt-3 h-10 w-full rounded-[12px_12px_12px_3px] text-sm font-bold text-[#1e1e1e] disabled:opacity-50">{tr(lang, "Shu oyni to'lash", 'Оплатить этот месяц')}</button>}
+                  {p.status !== 'PAID' && <button type="button" disabled={loading} onClick={() => payNext({ paymentId: p.id }, Number(p.amount || 0))} className="bm-gold-flat mt-3 h-10 w-full rounded-[12px_12px_12px_3px] text-sm font-bold text-[#1e1e1e] disabled:opacity-50">{tr(lang, "Shu oyni to'lash", 'Оплатить этот месяц')}</button>}
                 </div>
               )) : <p className="px-4 py-8 text-center text-sm text-[#a3a39b]">{tr(lang, "To'lovlar yo'q", 'Платежей нет')}</p>}
             </div>

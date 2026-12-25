@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { Prisma } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../common/prisma.service';
-import { Actor } from '../common/security';
+import { Actor, signClinicMedicalUrl } from '../common/security';
 import { tashkentNow, toMinutes } from '../billing/billing.service';
 import { MediaService, UploadedFileLike } from '../media/media.service';
 import { normalizePhone } from './admin-staff.service';
@@ -72,7 +72,7 @@ export class CrmService {
     return users.map((u) => ({
       ...u,
       appointments: appointments.filter((a) => a.userId === u.id).slice(0, 10),
-      medicalDocuments: documents.filter((d) => d.userId === u.id).slice(0, 10),
+      medicalDocuments: documents.filter((d) => d.userId === u.id).slice(0, 10).map((d) => ({ ...d, fileUrl: signClinicMedicalUrl(d.fileUrl) })),
     }));
   }
 

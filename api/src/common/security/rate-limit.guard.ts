@@ -22,8 +22,11 @@ export class RateLimitGuard implements CanActivate {
     const res = context.switchToHttp().getResponse();
     const ip = clientIp(req);
 
-    // Bot barcha Telegram foydalanuvchilari nomidan bitta IP'dan keladi — global IP limiti unga qo'llanmaydi.
-    if (req.apiClient !== 'bot') {
+    // Hamkor: IP emas, hamkor nomi bo'yicha o'z daqiqalik limiti (PARTNER_<NOM>_RPM).
+    if (req.apiClient === 'partner' && req.partner) {
+      await this.hit(`bees:rl:partner:${req.partner.name}`, req.partner.rpm, 60, res);
+    } else if (req.apiClient !== 'bot') {
+      // Bot barcha Telegram foydalanuvchilari nomidan bitta IP'dan keladi — global IP limiti unga qo'llanmaydi.
       await this.hit(`bees:rl:global:${ip}`, this.globalLimit, 60, res);
     }
 

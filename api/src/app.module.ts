@@ -12,6 +12,7 @@ import { BillingModule } from './billing/billing.module';
 import { MediaModule } from './media/media.module';
 import { SupportModule } from './support/support.module';
 import { PlansModule } from './plans/plans.module';
+import { BeesPlusModule } from './bees-plus/bees-plus.module';
 import { ConsultationsModule } from './consultations/consultations.module';
 import { AiAgentModule } from './ai-agent/ai-agent.module';
 import { LeadsModule } from './leads/leads.module';
@@ -32,6 +33,7 @@ import { TvModule } from './tv/tv.module';
     InternalBotModule,
     SupportModule,
     PlansModule,
+    BeesPlusModule,
     ConsultationsModule,
     AiAgentModule,
     LeadsModule,

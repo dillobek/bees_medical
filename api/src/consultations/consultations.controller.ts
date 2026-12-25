@@ -25,14 +25,15 @@ const upload = FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD_BYTES, f
 export class ConsultationsController {
   constructor(private readonly chat: ConsultationsService) {}
 
-  // ─── Fayl (rasm / ovoz) — <img src> orqali, egasi tekshiriladi ──────
+  // ─── Fayl (rasm / ovoz) — <img src> orqali; faqat imzolangan muddatli havola (mediaUrl) ──────
 
   @Public()
   @Get('media/:messageId')
-  async media(@Param('messageId') messageId: string, @Query('actor') actor: string, @Query('actorId') actorId: string, @Res() res: Response) {
-    const file = await this.chat.mediaFile(messageId, String(actor || '').toUpperCase(), String(actorId || ''));
+  async media(@Param('messageId') messageId: string, @Query('exp') exp: string, @Query('sig') sig: string, @Res() res: Response) {
+    const file = await this.chat.mediaFile(messageId, exp, sig);
     res.setHeader('Content-Type', file.mime);
-    res.setHeader('Cache-Control', 'private, max-age=86400');
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     return res.sendFile(file.abs);
   }

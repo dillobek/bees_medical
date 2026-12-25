@@ -13,6 +13,7 @@ import { AdminService } from '../../../admin/admin.service';
 import { HealthController } from '../../../health/health.controller';
 import { UsersController } from '../../../users/users.controller';
 import { UsersService } from '../../../users/users.service';
+import { ClinicsService } from '../../../clinics/clinics.service';
 
 process.env.JWT_SECRET = 'test-secret-test-secret-test-secret-123';
 
@@ -109,6 +110,7 @@ describe('HTTP access control', () => {
         { provide: RedisService, useClass: FakeRedis },
         { provide: AdminService, useValue: adminService },
         { provide: UsersService, useValue: usersService },
+        { provide: ClinicsService, useValue: {} },
         { provide: APP_GUARD, useClass: RateLimitGuard },
         { provide: APP_GUARD, useClass: AuthGuard },
         { provide: APP_INTERCEPTOR, useClass: SanitizeResponseInterceptor },

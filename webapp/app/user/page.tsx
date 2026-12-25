@@ -7,6 +7,7 @@ import { authUserWithTelegram, updateUserLanguage } from '../../lib/api';
 import RegisterPage from './components/RegisterPage';
 import UserMenu from './components/UserMenu';
 import GenderOnboarding from './components/GenderOnboarding';
+import { ClickCardHost } from '../../components/ClickCardPay';
 
 function getTg(): any {
   if (typeof window !== 'undefined' && (window as any).Telegram?.WebApp) {
@@ -111,6 +112,7 @@ export default function UserPage() {
   return (
     <>
       {TgScript}
+      <ClickCardHost lang={lang} />
       <UserMenu 
         user={{ ...currentUser, telegramPhotoUrl: tgUser?.photo_url }} 
         lang={lang} 

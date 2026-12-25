@@ -17,6 +17,19 @@ export const QUEUE_LINK_PREFIX = 'bees:queue-group-link:';
 /** Shifokorning hali ishlatilmagan ulash havolasi bormi (panel shu bo'yicha kutadi). */
 export const QUEUE_LINK_PENDING_PREFIX = 'bees:queue-group-pending:';
 
+/** Ochiq navbat javobidagi shifokor maydonlari (telefon va ichki maydonlarsiz). */
+const PUBLIC_QUEUE_DOCTOR = {
+  id: true,
+  firstName: true,
+  lastName: true,
+  photo: true,
+  room: true,
+  experienceYears: true,
+  avgServiceMin: true,
+  specialty: { select: { id: true, nameUz: true, nameRu: true } },
+  clinic: { select: { id: true, nameUz: true, nameRu: true, address: true } },
+} as const;
+
 type Numbered = { id: string; date: Date; startTime: string; createdAt: Date; status: string };
 
 /** Bir kunlik navbatlarga tartib raqami: vaqt bo'yicha, bir xil vaqtda — oldin yozilgan birinchi. */
@@ -357,6 +370,64 @@ export class QueueCallService {
       if (!result.ok) this.logger.debug?.(`Jonli navbat xabari ${r.chatId}: ${result.error}`);
       await new Promise((resolve) => setTimeout(resolve, 40)); // Telegram limiti: ~30 xabar/soniya
     }
+  }
+
+  // ─── Bemor ilovasi uchun ochiq holat (bemor ismlarisiz) ───
+
+  /** Bitta shifokorning bugungi jonli navbati: hozirgi raqam, keyingi va kutayotganlar soni. */
+  async publicState(doctorId: string) {
+    const doctor = await this.prisma.doctor.findFirst({ where: { id: doctorId, isActive: true }, select: PUBLIC_QUEUE_DOCTOR });
+    if (!doctor) throw new NotFoundException('Shifokor topilmadi');
+    const day = tashkentNow().key;
+    const [st, list] = await Promise.all([this.readState(doctorId, day), this.dayList(doctorId, day)]);
+    return this.publicShape(doctor, day, st, list);
+  }
+
+  /** Jonli navbati ulangan shifokorlar: bugun navbat chaqirgan yoki navbat guruhini ulaganlar. Faollari birinchi. */
+  async liveDoctors() {
+    const day = tashkentNow().key;
+    const keys = await this.scanKeys(`bees:queue-state:*:${day}`);
+    const calledToday = keys.map((k) => k.split(':')[2]).filter(Boolean);
+    const doctors = await this.prisma.doctor.findMany({
+      where: { isActive: true, OR: [{ id: { in: calledToday } }, { queueGroupChatId: { not: null } }] },
+      select: PUBLIC_QUEUE_DOCTOR,
+      orderBy: { lastName: 'asc' },
+      take: 200,
+    });
+    const rows = await Promise.all(
+      doctors.map(async (d) => {
+        const [st, list] = await Promise.all([this.readState(d.id, day), this.dayList(d.id, day)]);
+        return this.publicShape(d, day, st, list);
+      }),
+    );
+    return rows.sort((a, b) => Number(b.active) - Number(a.active));
+  }
+
+  private publicShape<D>(doctor: D, day: string, st: { current: number }, list: Numbered[]) {
+    const numbers = assignQueueNumbers(list);
+    const waiting = list.filter((a) => CALLABLE.includes(a.status) && (numbers.get(a.id) ?? 0) > st.current).length;
+    return {
+      doctor,
+      date: day,
+      active: st.current > 0,
+      current: st.current,
+      next: st.current < MAX_QUEUE ? st.current + 1 : null,
+      waiting,
+      total: numbers.size,
+      max: MAX_QUEUE,
+    };
+  }
+
+  private async scanKeys(pattern: string) {
+    const client = this.redis.getClient();
+    const keys: string[] = [];
+    let cursor = '0';
+    do {
+      const [next, batch] = await client.scan(cursor, 'MATCH', pattern, 'COUNT', 200);
+      cursor = next;
+      keys.push(...batch);
+    } while (cursor !== '0' && keys.length < 2000);
+    return keys;
   }
 
   // ─── Yordamchilar ──────────────────────────────────

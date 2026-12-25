@@ -11,8 +11,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Calendar, ChevronRight, Coins, CreditCard, Stethoscope, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import BackButton from './BackButton';
+import { payWithClickCard } from '../../../components/ClickCardPay';
 import {
-  createClickDoctorSubscriptionPayment,
   getDoctorSubscriptionOfferings,
   getMyDoctorSubscriptions,
   payDoctorSubscriptionWithBeCoin,
@@ -86,17 +86,14 @@ export default function DoctorSubscriptionHub({ user, onBack }: { user: any; onB
     if (!payModal) return;
     setBusyId(payModal.subscriptionId);
     try {
-      const returnUrl = typeof window !== 'undefined' ? window.location.href : undefined;
-      const { data } = await createClickDoctorSubscriptionPayment({
-        subscriptionId: payModal.subscriptionId,
-        paymentId: payModal.paymentId,
-        returnUrl,
-      });
-      const paymentUrl = data?.data?.paymentUrl;
-      if (!paymentUrl) throw new Error('Click payment url not found');
-      window.location.href = paymentUrl;
-    } catch (error: any) {
-      toast.error(error?.response?.data?.message || 'To‘lovni boshlashda xatolik');
+      // Ilova ichida karta bilan to'lov (Click saytiga o'tmasdan).
+      const paid = await payWithClickCard({ target: 'doctor-subscription', id: payModal.subscriptionId, amount: payModal.amount, title: 'Shifokor obunasi' });
+      if (paid) {
+        toast.success('Click orqali to‘landi');
+        setPayModal(null);
+        await load();
+      }
+    } finally {
       setBusyId(undefined);
     }
   };

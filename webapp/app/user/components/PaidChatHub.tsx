@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, Coins, Mic, Paperclip, Search, Send, Square, Stethoscope, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { formatDayMonth } from '../../../lib/uzDate';
-import { consultationMediaUrl, createUserConsultation, getPaidChatOfferings, getUserConsultations, purchasePaidChat, replyUserConsultation, uploadUserConsultationMedia } from '../../../lib/api';
+import { createUserConsultation, getPaidChatOfferings, getUserConsultations, purchasePaidChat, replyUserConsultation, uploadUserConsultationMedia } from '../../../lib/api';
 
 type Lang = 'UZ' | 'RU';
 const TONES = ['bg-primary-400 text-[#1e1e1e]', 'bg-[#1e1e1e] text-primary-400', 'bg-[#f4f4f1] text-[#1e1e1e] dark:bg-slate-800 dark:text-white'];
@@ -217,13 +217,13 @@ function Chat({ thread, actorId, reply, setReply, send, sendMedia, close, t, lan
           const mine = message.sender === 'USER';
           const day = new Date(message.createdAt).toDateString();
           const showDay = i === 0 || new Date(messages[i - 1].createdAt).toDateString() !== day;
-          const url = consultationMediaUrl(message.id, 'USER', actorId);
+          const url: string | undefined = message.mediaUrl || undefined;
           return (
             <div key={message.id}>
               {showDay && <p className="my-2 text-center text-xs font-medium text-[#66665f]">{day === new Date().toDateString() ? t.today : formatDayMonth(new Date(message.createdAt), lang)}</p>}
               <div className={`max-w-[82%] px-3.5 py-2.5 text-[15px] leading-[1.4] ${mine ? 'ml-auto rounded-[18px_18px_5px_18px] bg-primary-400 text-[#1e1e1e]' : 'rounded-[18px_18px_18px_5px] bg-[#f0efea] text-[#1e1e1e] dark:bg-slate-800 dark:text-white'}`}>
                 {message.mediaType === 'IMAGE' && (
-                  <button type="button" onClick={() => setPreview(url)} className="mb-1.5 block overflow-hidden rounded-[13px]"><img src={url} alt="" className="max-h-72 rounded-[13px] object-contain" /></button>
+                  <button type="button" onClick={() => setPreview(url ?? null)} className="mb-1.5 block overflow-hidden rounded-[13px]"><img src={url} alt="" className="max-h-72 rounded-[13px] object-contain" /></button>
                 )}
                 {message.mediaType === 'AUDIO' && <audio controls preload="metadata" src={url} className="mb-1.5 w-full max-w-[240px]" />}
                 {!message.hasMedia && <span className="whitespace-pre-wrap break-words">{message.message}</span>}

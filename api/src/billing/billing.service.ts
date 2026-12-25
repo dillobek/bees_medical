@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/prisma.service';
 import { SettingsService } from './settings.service';
 import { WalletService } from './wallet.service';
+import { ClickCardService } from './click-card.service';
 
 /** "Borganda to'lash": shuncha marta kelinmasa yopiladi. */
 export const NO_SHOW_LIMIT = 2;
@@ -36,6 +37,7 @@ export class BillingService {
     private readonly prisma: PrismaService,
     private readonly wallet: WalletService,
     private readonly settings: SettingsService,
+    private readonly clickCard: ClickCardService,
   ) {}
 
   bookableDates() {
@@ -54,6 +56,8 @@ export class BillingService {
       canPayAtClinic: remainingPayAtClinic > 0,
       bookableDates: this.bookableDates(),
       clickEnabled: await this.settings.clickConfigured(),
+      // Ilova ichida karta bilan to'lov (Merchant API: merchant_user_id ham kerak).
+      clickCardEnabled: await this.clickCard.enabled(),
     };
   }
 
@@ -78,13 +82,17 @@ export class BillingService {
     });
   }
 
-  async refundIfPaid(tx: Tx, appointmentId: string) {
+  /**
+   * Oldindan to'langan navbat pulini BeCoin hamyoniga qaytaradi.
+   * Click to'lovi ham kartaga emas, BeCoin'ga qaytadi: kartaga qaytarishda to'langan soliq qaytmaydi.
+   */
+  async refundIfPaid(tx: Tx, appointmentId: string, description = 'Bekor qilingan navbat uchun qaytarildi') {
     const a = await tx.appointment.findUnique({ where: { id: appointmentId } });
     if (!a?.userId || a.paymentStatus !== 'PAID' || a.paidAmount <= 0) return;
     if (!['BECOIN', 'CLICK'].includes(a.paymentMethod || '')) return;
     await this.wallet.move(tx, a.userId, a.paidAmount, 'REFUND', {
       appointmentId,
-      description: 'Bekor qilingan navbat uchun qaytarildi',
+      description,
       idempotencyKey: `refund:${appointmentId}`,
     });
     await tx.appointment.update({ where: { id: appointmentId }, data: { paymentStatus: 'REFUNDED' } });
@@ -97,6 +105,18 @@ export class BillingService {
     if (user.noShowCount >= NO_SHOW_LIMIT && !user.payAtClinicBlockedAt) {
       await tx.user.update({ where: { id: user.id }, data: { payAtClinicBlockedAt: new Date() } });
     }
+  }
+
+  /**
+   * Shifokor "Kelmadi" deganda: borganda to'lash navbati — hisoblagich oshadi;
+   * oldindan to'langan (Click/BeCoin) navbat — pul BeCoin hamyoniga qaytadi.
+   */
+  async markNoShow(appointment: { id: string; userId: string | null; paymentStatus: string; status: string }) {
+    if (appointment.status === 'NO_SHOW') return;
+    await this.prisma.$transaction(async (tx) => {
+      await this.recordNoShow(tx, appointment);
+      await this.refundIfPaid(tx, appointment.id, 'Kelinmagan navbat uchun qaytarildi');
+    });
   }
 
   /** Mavjud, to'lanmagan navbatni BeCoin bilan to'lash. */

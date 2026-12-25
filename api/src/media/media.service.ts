@@ -112,17 +112,17 @@ export class MediaService {
   resolve(relOrUrl: string | null | undefined) {
     if (!relOrUrl) throw new NotFoundException('Fayl topilmadi');
     const rel = relOrUrl.replace(/^\/?api\/media\//, '').replace(/^\/+/, '');
-    if (!/^(chat|support|doctor|docs|tv)\/[0-9a-f-]{36}\.(jpg|png|webp|pdf|webm|ogg|mp3|m4a|mp4)$/.test(rel)) throw new NotFoundException('Fayl topilmadi');
+    if (!/^(chat|support|doctor|docs|tv|clinic-medical)\/[0-9a-f-]{36}\.(jpg|jpeg|png|webp|pdf|webm|ogg|mp3|m4a|mp4)$/i.test(rel)) throw new NotFoundException('Fayl topilmadi');
     const abs = path.join(this.root, rel);
     if (!abs.startsWith(this.root + path.sep) || !existsSync(abs)) throw new NotFoundException('Fayl topilmadi');
     return abs;
   }
 
   mimeOf(abs: string) {
-    const ext = path.extname(abs).slice(1);
+    const ext = path.extname(abs).slice(1).toLowerCase();
     if (abs.includes(`${path.sep}tv${path.sep}`) && ext === 'webm') return 'video/webm';
     return (
-      { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', pdf: 'application/pdf', webm: 'audio/webm', ogg: 'audio/ogg', mp3: 'audio/mpeg', m4a: 'audio/mp4', mp4: 'video/mp4' } as Record<string, string>
+      { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', pdf: 'application/pdf', webm: 'audio/webm', ogg: 'audio/ogg', mp3: 'audio/mpeg', m4a: 'audio/mp4', mp4: 'video/mp4' } as Record<string, string>
     )[ext] || 'application/octet-stream';
   }
 }

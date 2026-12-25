@@ -12,7 +12,8 @@ import { ArrowDownLeft, CreditCard, Gift, Plus, ShieldCheck } from 'lucide-react
 import toast from 'react-hot-toast';
 import BeCoinIcon from '../../../components/BeCoinIcon';
 import BackButton from './BackButton';
-import { createBeCoinClickPayment, getMyBeCoinWallet, getUserAppointments, payAppointmentWithBeCoin } from '../../../lib/api';
+import { payWithClickCard } from '../../../components/ClickCardPay';
+import { getMyBeCoinWallet, getUserAppointments, payAppointmentWithBeCoin } from '../../../lib/api';
 
 const number = (value: number) => new Intl.NumberFormat('uz-UZ').format(value || 0);
 
@@ -110,13 +111,12 @@ export default function BeCoinWallet({ user, lang, onBack }: { user: any; lang: 
     }
     setBuying(true);
     try {
-      const returnUrl = `${window.location.origin}${window.location.pathname}?view=becoin&payment=click`;
-      const { data } = await createBeCoinClickPayment({ userId: user.id, amount, returnUrl });
-      const paymentUrl = data?.data?.paymentUrl;
-      if (!paymentUrl) throw new Error('Payment URL missing');
-      window.location.assign(paymentUrl);
-    } catch (error: any) {
-      toast.error(error?.response?.data?.message || (lang === 'UZ' ? 'Click to‘lovi yaratilmadi' : 'Не удалось создать платёж Click'));
+      // Ilova ichida karta bilan to'lov (Click saytiga o'tmasdan). BeCoin Click tasdig'idan keyin tushadi.
+      const paid = await payWithClickCard({ target: 'topup', topupAmount: amount, amount, title: lang === 'UZ' ? 'BeCoin hamyonini to‘ldirish' : 'Пополнение BeCoin' });
+      if (paid) {
+        toast.success(lang === 'UZ' ? 'To‘lov qabul qilindi, BeCoin tez orada tushadi' : 'Оплата принята, BeCoin скоро поступят');
+        setTimeout(() => void load(), 2500);
+      }
     } finally {
       setBuying(false);
     }

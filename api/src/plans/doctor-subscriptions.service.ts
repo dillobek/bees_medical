@@ -150,6 +150,12 @@ export class DoctorSubscriptionsService {
   }
 
   async clickLink(userId: string, subscriptionId: string, returnUrl?: string) {
+    const charge = await this.clickCharge(userId, subscriptionId);
+    return { data: { paymentId: charge.paymentId, paymentUrl: await this.click.link(charge.merchantTransId, charge.amount, returnUrl) } };
+  }
+
+  /** Obuna to'lovi uchun summa va merchant_trans_id (havola va karta orqali to'lov uchun umumiy). */
+  async clickCharge(userId: string, subscriptionId: string) {
     await this.ownSub(userId, subscriptionId);
     const payment = await this.pendingPayment(subscriptionId);
     if (!payment) throw new BadRequestException('Obunangiz faol. Keyingi to‘lov muddati yaqinlashganda to‘lashingiz mumkin');
@@ -157,6 +163,6 @@ export class DoctorSubscriptionsService {
     if (payment.merchantTransId !== merchantTransId) {
       await this.prisma.doctor_subscription_payments.update({ where: { id: payment.id }, data: { merchantTransId } });
     }
-    return { data: { paymentId: payment.id, paymentUrl: await this.click.link(merchantTransId, payment.amount, returnUrl) } };
+    return { paymentId: payment.id, merchantTransId, amount: payment.amount };
   }
 }

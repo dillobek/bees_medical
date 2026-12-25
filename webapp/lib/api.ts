@@ -170,8 +170,6 @@ export const uploadUserConsultationMedia = (userId: string, consultationId: stri
 export const uploadDoctorConsultationMedia = (doctorId: string, consultationId: string, file: File) => {
   const data = new FormData(); data.append('file', file); return api.post(`/consultations/doctors/${doctorId}/${consultationId}/media`, data);
 };
-export const consultationMediaUrl = (messageId: string, actor: 'USER' | 'DOCTOR', actorId: string) =>
-  `/api/consultations/media/${messageId}?actor=${actor}&actorId=${encodeURIComponent(actorId)}`;
 export const getMyBeCoinWallet = (userId: string) => api.get(`/users/${userId}/becoin`);
 export const payAppointmentWithBeCoin = (userId: string, appointmentId: string, amount: number) =>
   api.post(`/users/${userId}/becoin/pay`, { appointmentId, amount });
@@ -179,6 +177,16 @@ export const createBeCoinClickPayment = (data: { userId: string; amount: number;
   api.post('/click/becoin-payment', data);
 export const createAppointmentClickPayment = (data: { appointmentId: string; userId: string; returnUrl?: string }) =>
   api.post('/click/appointment-payment', data);
+
+// Click: ilova ichida karta bilan to'lov (saytga yo'naltirmasdan). Summa serverda hisoblanadi.
+export type ClickCardTarget = 'appointment' | 'topup' | 'insurance' | 'doctor-subscription';
+export const getClickCardStatus = () => api.get<{ enabled: boolean }>('/click/card/status');
+export const clickCardRequest = (data: { cardNumber: string; expireDate: string }) =>
+  api.post<{ cardToken: string; phoneNumber: string | null }>('/click/card/request', data);
+export const clickCardVerify = (data: { cardToken: string; smsCode: string }) =>
+  api.post<{ cardNumber: string | null }>('/click/card/verify', data);
+export const clickCardPay = (data: { cardToken: string; target: ClickCardTarget; id?: string; purchaseId?: string; amount?: number }) =>
+  api.post('/click/card/pay', data);
 // ─── Appointments ───────────────────────────────────
 export const createAppointment = (data: any) => api.post('/appointments', data);
 export const getBookingPolicy = (userId: string) => api.get(`/appointments/policy/${userId}`);

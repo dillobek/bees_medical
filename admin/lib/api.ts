@@ -265,8 +265,6 @@ export const broadcastNotification = (data: { title: string; message: string; ch
 export const uploadDoctorConsultationMedia = (doctorId: string, consultationId: string, file: File) => {
   const data = new FormData(); data.append('file', file); return api.post(`/consultations/doctors/${doctorId}/${consultationId}/media`, data);
 };
-export const consultationMediaUrl = (messageId: string, actor: 'USER' | 'DOCTOR', actorId: string) =>
-  `/api/consultations/media/${messageId}?actor=${actor}&actorId=${encodeURIComponent(actorId)}`;
 // ─── Doctor Panel ───────────────────────────────────
 export const getDoctorAppointments = (doctorId: string, date?: string) =>
   api.get(`/doctor-panel/${doctorId}/appointments${date ? `?date=${date}` : ''}`);
@@ -406,3 +404,17 @@ export const uploadClinicTvAd = (form: FormData, onProgress?: (percent: number) 
 export const updateClinicTvAd = (id: string, data: { title?: string; durationSec?: number; isActive?: boolean; sortOrder?: number }) =>
   api.patch(`/admin/clinic-tv/ads/${id}`, data);
 export const deleteClinicTvAd = (id: string) => api.delete(`/admin/clinic-tv/ads/${id}`);
+
+// ─── Bee's Plus paneli (plus.bees.uz, faqat founder) ───
+export const getPlusOverview = () => api.get('/admin/bees-plus/overview');
+export const getPlusPlans = () => api.get('/admin/bees-plus/plans');
+export const createPlusPlan = (data: Record<string, unknown>) => api.post('/admin/bees-plus/plans', data);
+export const updatePlusPlan = (id: string, data: Record<string, unknown>) => api.patch(`/admin/bees-plus/plans/${encodeURIComponent(id)}`, data);
+export const getPlusPurchases = (params: { q?: string; status?: string } = {}) => api.get('/admin/bees-plus/purchases', { params });
+export const setPlusPurchaseStatus = (id: string, status: string, comment?: string) =>
+  api.patch(`/admin/bees-plus/purchases/${encodeURIComponent(id)}/status`, { status, comment });
+export const getPlusChats = (status?: string) => api.get('/admin/bees-plus/chats', { params: status ? { status } : {} });
+export const replyPlusChat = (id: string, message: string) => api.post(`/admin/bees-plus/chats/${encodeURIComponent(id)}/reply`, { message });
+export const setPlusChatStatus = (id: string, status: string) => api.patch(`/admin/bees-plus/chats/${encodeURIComponent(id)}/status`, { status });
+export const getPlusAppointments = (scope: 'upcoming' | 'past' = 'upcoming') => api.get('/admin/bees-plus/appointments', { params: { scope } });
+export const getPlusPayments = (status?: string) => api.get('/admin/bees-plus/payments', { params: status ? { status } : {} });
