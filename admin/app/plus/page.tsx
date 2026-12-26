@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import {
   BadgeDollarSign, Banknote, CalendarCheck, CalendarClock, Check, CreditCard, Crown, Hourglass, LayoutDashboard, MessageCircle, Plus, Save, Send, Users, X,
@@ -79,7 +78,6 @@ const groups: PanelNavGroup<Tab>[] = [
 ];
 
 export default function PlusPanelPage() {
-  const router = useRouter();
   const { adminUser, adminRole, setAdminUser, clearAdmin, _hasHydrated } = useAuthStore();
   const [tab, setTab] = useState<Tab>("overview");
   const [purchaseFilter, setPurchaseFilter] = useState("");
@@ -101,7 +99,7 @@ export default function PlusPanelPage() {
     return (
       <AdminLogin
         onLogin={(data, role) => setAdminUser(data, role)}
-        onBack={() => router.push("/")}
+        formOnly
         allowedModes={["PLUS_ADMIN"]}
         initialMode="PLUS_ADMIN"
         domainHint="plus.bees.uz"

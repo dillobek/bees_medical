@@ -11,6 +11,7 @@ interface AuthShellProps {
   children: ReactNode;
   onBack?: () => void;
   domainHint?: string;
+  formOnly?: boolean;
 }
 
 export default function AuthShell({
@@ -21,7 +22,27 @@ export default function AuthShell({
   title,
   subtitle,
   accentClass,
+  formOnly,
 }: AuthShellProps) {
+  if (formOnly) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-white px-4 py-8 sm:px-8">
+        <div className="w-full max-w-[380px]">
+          {domainHint && (
+            <p className="mb-5 text-center text-[11px] font-medium uppercase tracking-wider text-ink-300">
+              {domainHint}
+            </p>
+          )}
+          <div className="mb-8">
+            <h1 className="text-2xl font-bold text-ink-950">Xush kelibsiz</h1>
+            <p className="mt-1 text-sm text-ink-300">Hisobingizga kiring</p>
+          </div>
+          {children}
+        </div>
+      </main>
+    );
+  }
+
   return (
     <div className="flex min-h-screen items-center justify-center bg-ink-50 p-4 sm:p-6 lg:p-8">
       {/* Outer wrapper — full width on mobile, capped on larger screens */}

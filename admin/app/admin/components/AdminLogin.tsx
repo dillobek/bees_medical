@@ -16,6 +16,7 @@ interface Props {
   allowedModes?: AdminMode[];
   initialMode?: AdminMode;
   domainHint?: string;
+  formOnly?: boolean;
 }
 
 export default function AdminLogin({
@@ -24,6 +25,7 @@ export default function AdminLogin({
   allowedModes = ["FOUNDER", "CLINIC_OWNER"],
   initialMode = "FOUNDER",
   domainHint,
+  formOnly,
 }: Props) {
   const safeInitialMode = useMemo(
     () => (allowedModes.includes(initialMode) ? initialMode : allowedModes[0]),
@@ -100,7 +102,7 @@ export default function AdminLogin({
   };
 
   return (
-    <AuthShell onBack={onBack} domainHint={domainHint}>
+    <AuthShell onBack={onBack} domainHint={domainHint} formOnly={formOnly}>
       {resetMode ? <PasswordResetFlow
         title="Klinika kabineti parolini tiklash"
         identifierLabel="CRM username yoki klinika telefoni"
