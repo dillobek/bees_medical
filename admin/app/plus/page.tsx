@@ -102,7 +102,7 @@ export default function PlusPanelPage() {
       <AdminLogin
         onLogin={(data, role) => setAdminUser(data, role)}
         onBack={() => router.push("/")}
-        allowedModes={["PLUS_ADMIN", "FOUNDER"]}
+        allowedModes={["PLUS_ADMIN"]}
         initialMode="PLUS_ADMIN"
         domainHint="plus.bees.uz"
       />
